@@ -89,7 +89,18 @@ const linkOf = (s: Slide) => s.href ?? (s.click ? '#' : undefined);
               data-click={s.click}
               data-accent={s.accent}
             >
-              {s.src && <img src={s.src} alt="" loading={i < 2 ? 'eager' : 'lazy'} decoding="async" style={s.position ? `object-position:${s.position}` : undefined} />}
+              {s.src && (
+                /* only the first two pictures load with the page; the script fetches each later one
+                   a turn ahead of time (data-src), so the page's own images are not kept waiting */
+                <img
+                  src={i < 2 ? s.src : undefined}
+                  data-src={i < 2 ? undefined : s.src}
+                  alt=""
+                  decoding="async"
+                  fetchpriority={i === 0 ? 'high' : 'low'}
+                  style={s.position ? `object-position:${s.position}` : undefined}
+                />
+              )}
               {s.icon && <span class="ph__icon" set:html={s.icon} />}
               {s.text && <span class="ph__text">{s.text}</span>}
             </span>
@@ -157,10 +168,33 @@ const linkOf = (s: Slide) => s.href ?? (s.click ? '#' : undefined);
     let z = 1;
     let visible = false;
     let held = false;
+
+    // A picture is shown only once it is downloaded and decoded, so a slow connection never wipes in
+    // an empty frame or makes the wipe stutter while the picture decodes: the capsule simply keeps
+    // the current one a turn longer.
+    const pic = (k: number) => slides[k].querySelector('img');
+    const prepare = (k: number) => {
+      const img = pic(k);
+      if (!img || img.dataset.ok !== undefined || img.dataset.busy !== undefined) return;
+      img.dataset.busy = '';
+      if (!img.getAttribute('src') && img.dataset.src) img.src = img.dataset.src;
+      const done = () => {
+        img.dataset.ok = ''; // also after a failed load, so the capsule never stalls on it
+        delete img.dataset.busy;
+      };
+      img.decode().then(done, done);
+    };
+    const isReady = (k: number) => {
+      const img = pic(k);
+      return !img || img.dataset.ok !== undefined;
+    };
+
     const step = () => {
       if (!visible || held || document.hidden) return;
+      const k = (i + 1) % slides.length;
+      if (!isReady(k)) return prepare(k);
       const prev = slides[i];
-      i = (i + 1) % slides.length;
+      i = k;
       const next = slides[i];
       // the next slide wipes up over the current one, which then steps aside
       next.style.zIndex = String(++z);
@@ -186,14 +220,16 @@ const linkOf = (s: Slide) => s.href ?? (s.click ? '#' : undefined);
       }
       if (d.accent) cap.style.setProperty('--cap-accent', d.accent);
       else cap.style.removeProperty('--cap-accent');
-      // warm the picture after it, so it is ready when its turn comes
-      const img = slides[(i + 1) % slides.length].querySelector('img');
-      if (img && img.loading === 'lazy') img.loading = 'eager';
+      // fetch and decode the one after it now, so it is ready when its turn comes
+      prepare((i + 1) % slides.length);
     };
     // the first change comes once the title and the capsule have come in (the page is shown when
     // html gets .is-ready, after the intro on a first visit)
     const html = document.documentElement;
-    const start = () => setTimeout(() => (step(), setInterval(step, 1700)), 2400);
+    const start = () => {
+      prepare(1);
+      setTimeout(() => (step(), setInterval(step, 1700)), 2400);
+    };
     if (html.classList.contains('is-ready')) start();
     else
       new MutationObserver((_, o) => {

@@ -77,7 +77,7 @@ for (let row = 0; row < work.length; row += 4) {
 </Base>
 
 <script>
-  import { gsap, ScrollTrigger, reduced, finePointer, finishReveals } from '../../scripts/motion';
+  import { gsap, ScrollTrigger, reduced, finePointer, finishReveals, UNSNAP } from '../../scripts/motion';
 
   const list = document.querySelector<HTMLElement>('[data-list]');
   if (list) {
@@ -108,7 +108,7 @@ for (let row = 0; row < work.length; row += 4) {
       const after = shown();
       gsap.set(items, { clearProps: 'opacity,transform' });
       gsap.fromTo(list, { height: from }, { height: to, duration: 0.6, ease: 'expo.inOut', clearProps: 'height', onComplete: () => ScrollTrigger.refresh() });
-      gsap.fromTo(after, { opacity: 0, y: 34 }, { opacity: 1, y: 0, duration: 0.8, ease: 'expo.out', delay: 0.08, stagger: Math.min(0.06, 0.7 / after.length), clearProps: 'opacity,transform' });
+      gsap.fromTo(after, { opacity: 0, y: 34, ...UNSNAP.from }, { opacity: 1, y: 0, ...UNSNAP.to, duration: 0.8, ease: 'expo.out', delay: 0.08, stagger: Math.min(0.06, 0.7 / after.length), clearProps: 'opacity,transform' });
     };
 
     const setFilter = (filter: string) => {

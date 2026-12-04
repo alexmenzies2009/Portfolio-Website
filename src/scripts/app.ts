@@ -5,6 +5,24 @@ import { initWordmark } from './wordmark';
 import { runLoader } from './loader';
 import { initFields } from './field';
 
+// ScrollTrigger re-measures every scroll animation by itself on DOMContentLoaded and on load, and
+// each re-measure restyles every animated element on the page: those fell right in the middle of
+// the opening animations and made them hitch. The page measures once when it starts (below), and
+// again later only if its height has actually changed (fonts arriving late, say); images never
+// move the layout (they all carry their size). Resizes and tab switches still re-measure.
+ScrollTrigger.config({ autoRefreshEvents: 'visibilitychange,resize' });
+let measuredHeight = -1;
+const remeasureIfMoved = () => {
+  if (measuredHeight < 0) return; // not started yet: the start measures anyway
+  // the intro's zoom scales the page: measured now, it would keep the wrong sizes (the intro asks
+  // again when it is gone)
+  if (document.documentElement.classList.contains('is-loading')) return;
+  const h = document.documentElement.scrollHeight;
+  if (h === measuredHeight) return;
+  measuredHeight = h;
+  ScrollTrigger.refresh();
+};
+
 initSmoothScroll();
 initCursor();
 initAccent();
@@ -15,8 +33,37 @@ initFields();
 initScramble();
 initLightbox();
 
-// On the first page of a visit the intro plays first; the page animates in as its curtain lifts.
-runLoader(() => {
+// The page starts once the browser has finished loading its fonts. Going from page to page they
+// are already downloaded and usable at once, but the browser still announces them as loaded a moment
+// later, and SplitText splits its lines again at that announcement (and the page was measured
+// again): that fell right in the middle of the opening animations, which hitched (the title capsule
+// most of all). Until the page starts, the parts that animate in stay hidden (global.css), so
+// waiting shows nothing out of place.
+function whenFontsReady(run: () => void) {
+  const fonts = document.fonts;
+  if (!fonts || fonts.status === 'loaded') return run();
+  let started = false;
+  const go = () => {
+    if (started) return;
+    started = true;
+    run();
+  };
+  fonts.ready.then(go, go);
+  setTimeout(go, 900); // a font that never arrives must not hold the page
+}
+
+// On the first page of a visit the intro plays first; the page starts as it leaves and animates in
+// through the window it opens.
+runLoader(
+  (started) =>
+    whenFontsReady(() => {
+      start();
+      started();
+    }),
+  () => requestAnimationFrame(remeasureIfMoved),
+);
+
+function start() {
   initFit(); // sizes first, so text is split and measured at its final size
   initWordmark();
   initReveals();
@@ -30,7 +77,8 @@ runLoader(() => {
   // start states are set: show the page
   document.documentElement.classList.add('is-ready');
   ScrollTrigger.refresh();
-});
+  measuredHeight = document.documentElement.scrollHeight;
+}
 
-document.fonts?.ready.then(() => ScrollTrigger.refresh());
-addEventListener('load', () => ScrollTrigger.refresh());
+document.fonts?.ready.then(() => requestAnimationFrame(remeasureIfMoved));
+addEventListener('load', () => requestAnimationFrame(remeasureIfMoved));

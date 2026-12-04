@@ -1,7 +1,7 @@
 // Interface behaviour that is not scroll animation: cursor label, the accent colour the page
 // borrows from the work, the menu, clocks, rotating words, the image viewer.
 import { ScrambleTextPlugin } from 'gsap/ScrambleTextPlugin';
-import { gsap, lockScroll, reduced, finePointer } from './motion';
+import { gsap, lockScroll, reduced, finePointer, UNSNAP } from './motion';
 
 gsap.registerPlugin(ScrambleTextPlugin);
 
@@ -210,7 +210,7 @@ export function initRotators() {
         onComplete: () => {
           el.textContent = words[i];
           if (colors[i]) scope.style.setProperty('--rotate-color', colors[i]);
-          gsap.fromTo(el, { yPercent: 115 }, { yPercent: 0, duration: 0.7, ease: 'expo.out' });
+          gsap.fromTo(el, { yPercent: 115, ...UNSNAP.from }, { yPercent: 0, ...UNSNAP.text, duration: 0.7, ease: 'expo.out' });
         },
       });
     }, 2400);
@@ -241,12 +241,16 @@ export function initMenu() {
   const outside = [document.getElementById('main'), document.querySelector<HTMLElement>('.ftr')];
   let open = false;
 
-  const tl = gsap.timeline({ paused: true, defaults: { ease: 'expo.out' }, onReverseComplete: () => void (menu.hidden = true) });
-  if (!reduced) {
-    tl.fromTo(menu, { clipPath: 'inset(0% 0% 100% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.85, ease: 'expo.inOut' })
-      .fromTo(items, { yPercent: 118 }, { yPercent: 0, duration: 1, stagger: 0.065 }, 0.32)
-      .fromTo(fades, { autoAlpha: 0, y: 18 }, { autoAlpha: 1, y: 0, duration: 0.8, stagger: 0.05 }, 0.55);
-  }
+  // Built the first time the menu opens, not at the start of every page: GSAP measures what it
+  // will move, and measuring the links while the menu is hidden (display: none) made it show and
+  // lay out each one in turn, which held up every page start.
+  let tl: gsap.core.Timeline | null = null;
+  const timeline = () =>
+    (tl ??= gsap
+      .timeline({ paused: true, defaults: { ease: 'expo.out' }, onReverseComplete: () => void (menu.hidden = true) })
+      .fromTo(menu, { clipPath: 'inset(0% 0% 100% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.85, ease: 'expo.inOut' })
+      .fromTo(items, { yPercent: 118, ...UNSNAP.from }, { yPercent: 0, ...UNSNAP.text, duration: 1, stagger: 0.065 }, 0.32)
+      .fromTo(fades, { autoAlpha: 0, y: 18, ...UNSNAP.from }, { autoAlpha: 1, y: 0, ...UNSNAP.to, duration: 0.8, stagger: 0.05 }, 0.55));
 
   const set = (state: boolean, instant = false) => {
     if (state === open) return;
@@ -259,10 +263,10 @@ export function initMenu() {
     lockScroll(open);
     if (open) {
       menu.hidden = false;
-      if (!reduced) tl.timeScale(1).play(0);
+      if (!reduced) timeline().timeScale(1).play(0);
       menu.querySelector<HTMLElement>('a')?.focus({ preventScroll: true });
-    } else if (reduced || instant) {
-      tl.pause(0);
+    } else if (reduced || instant || !tl) {
+      tl?.pause(0);
       menu.hidden = true;
     } else {
       tl.timeScale(1.8).reverse();

@@ -107,8 +107,9 @@ are all it needs to do.
   copy `src/pages/work-classic/[slug].astro` over `src/pages/work/[slug].astro` and change its
   `/work-classic/` links back to `/work/`.
 
-The backups and tests only open on your own computer (`npm run dev`). Online they answer
-"not found" (see `netlify.toml`), and they are hidden from search engines.
+The backups and tests only open on your own computer (`npm run dev`). They are left out of the
+built site (`localOnly` in `astro.config.mjs`), so online they answer "not found", and they are
+hidden from search engines.
 
 ## Contact form
 
@@ -119,11 +120,12 @@ email address in the endpoint, so the address is not visible in the page source.
 
 ## Put it online
 
-The site is on GitHub and Netlify builds it from there: on every push Netlify installs the
-packages, runs `npm run build` and publishes the `dist` folder it produces (settings in
-`netlify.toml`). That is why `node_modules` and `dist` are not in the repository (see
-`.gitignore`): Netlify makes its own. Locally, `npm install` brings `node_modules` back and
-`npm run build` makes a fresh `dist` whenever you want to check the finished site.
+The site is on GitHub and Vercel builds it from there: on every push Vercel installs the
+packages, runs `npm run build` and publishes the `dist` folder it produces (it recognises Astro by
+itself; `vercel.json` only sets how long browsers keep the files). That is why `node_modules` and
+`dist` are not in the repository (see `.gitignore`): Vercel makes its own. Locally, `npm install`
+brings `node_modules` back and `npm run build` makes a fresh `dist` whenever you want to check the
+finished site. (`netlify.toml` is left from when the site was on Netlify; Vercel ignores it.)
 
 Once you have a domain, set it as `SITE_URL` when building (for example
 `SITE_URL=https://yourdomain.com npm run build`, or as an environment variable at your host).

@@ -18,6 +18,21 @@ gsap.registerPlugin(ScrollTrigger, SplitText);
 
 export const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const finePointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+/** What moves into place is turned a tenth of a degree as it starts and eases back to 0 with the move
+ * (spread it into the tween: `{ y: 36, ...UNSNAP.from }` to `{ y: 0, ...UNSNAP.to }`). Chrome draws
+ * a layer that is only shifted at whole pixels, so the slow end of an ease went in visible 1px
+ * steps, every letter at its own moment, which read as the titles shaking as they landed; a layer
+ * that is also turned a hair is drawn at its exact position. Far too small to see.
+ * Text uses `UNSNAP.text` as its end instead: it also keeps the letters on their own layer once they
+ * land. Handed back to the page, a letter is drawn at a slightly different sub-pixel place (up to
+ * half a pixel sideways), so each one ticked as it finished. A layer per letter, word or line is
+ * cheap; blocks (cards, images) give theirs back, as a layer each would cost real memory. */
+export const UNSNAP = {
+  from: { rotation: 0.1 },
+  to: { rotation: 0 },
+  text: { rotation: 0, force3D: true },
+} as const;
 export let lenis: Lenis | null = null;
 
 export function initSmoothScroll() {
@@ -65,6 +80,23 @@ export function finishReveals(root: ParentNode) {
 let returning = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'back_forward';
 const seen = (el: HTMLElement) => returning && el.getBoundingClientRect().top < innerHeight;
 
+// The first time GSAP moves an element it reads the element's transform, and while doing so writes
+// `translate`, `rotate` and `scale: none` onto it (it folds those into its own transform). Done
+// element by element, every read came after the last element's write, and each one made the
+// browser restyle the page. Writing those first (where the stylesheet sets none of them) and then
+// letting GSAP read every element in one go costs a single restyle; GSAP keeps what it read.
+function primeTransforms(els: HTMLElement[]) {
+  if (!els.length) return;
+  const plain = els.filter((el) => {
+    const cs = getComputedStyle(el);
+    return cs.translate === 'none' && cs.rotate === 'none' && cs.scale === 'none';
+  });
+  plain.forEach((el) => {
+    el.style.translate = el.style.rotate = el.style.scale = 'none';
+  });
+  els.forEach((el) => gsap.getProperty(el, 'x'));
+}
+
 export function initReveals(root: ParentNode = document) {
   if (reduced) return;
   // only the first pass on the page counts as "coming back"
@@ -85,8 +117,13 @@ export function initReveals(root: ParentNode = document) {
       charsClass: 'sc',
       onSplit(self) {
         const targets = mode === 'chars' ? self.chars : mode === 'words' ? self.words : self.lines;
-        return gsap.from(targets, {
-          yPercent: 112,
+        primeTransforms(targets as HTMLElement[]);
+        // fromTo, not from: a from() tween takes its start state off again when it begins, to read
+        // where each piece really sits, and those reads (one per letter, a frame apart) each made the
+        // browser restyle the page; here the end is given, so nothing is read again
+        return gsap.fromTo(targets, { yPercent: 112, ...UNSNAP.from }, {
+          yPercent: 0,
+          ...UNSNAP.text,
           duration: mode === 'chars' ? 1 : 1.15,
           ease: 'expo.out',
           stagger: mode === 'chars' ? 0.028 : mode === 'words' ? 0.04 : 0.085,
@@ -98,47 +135,117 @@ export function initReveals(root: ParentNode = document) {
   });
 
   // --- blocks
-  root.querySelectorAll<HTMLElement>('[data-reveal]').forEach((el) => {
-    if (el.dataset.revealDone) return;
-    el.dataset.revealDone = '1';
+  // Setting up every block's animation at once used to freeze the start of a page (the work page
+  // has over forty cards): GSAP reads an element's style before it writes to it, and each read
+  // after another element's write made the browser restyle the page. So it goes in steps: measure
+  // everything, let GSAP read the elements it will move (primeTransforms), write every start state
+  // straight onto the elements, and only then make the animations, with immediateRender off, so
+  // none of them touches its element before it plays.
+  type Job = {
+    el: HTMLElement;
+    kind: 'clip' | 'grow' | 'up';
+    delay: number;
+    radius: number;
+    color: string;
+    shift: number;
+    after: HTMLElement[];
+    inner: HTMLElement | null;
+    zoom: boolean;
+  };
+  const jobs: Job[] = [];
+  const fresh = [...root.querySelectorAll<HTMLElement>('[data-reveal]')].filter((el) => !el.dataset.revealDone);
+  fresh.forEach((el) => {
     if (seen(el)) return;
-    const delay = num(el.dataset.delay, 0);
+    const kind = el.dataset.reveal === 'clip' ? 'clip' : el.dataset.reveal === 'grow' ? 'grow' : 'up';
+    const job: Job = { el, kind, delay: num(el.dataset.delay, 0), radius: 0, color: '', shift: 0, after: [], inner: null, zoom: false };
+    if (kind === 'clip') {
+      job.color = revealColor(el);
+      job.radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+      job.inner = el.querySelector<HTMLElement>('img, video');
+      job.zoom = !!job.inner && !job.inner.hasAttribute('data-parallax');
+    } else if (kind === 'grow') {
+      job.shift = el.offsetWidth + (parseFloat(getComputedStyle(el.parentElement!).columnGap) || 0);
+      for (let n = el.nextElementSibling; n; n = n.nextElementSibling) {
+        if (n instanceof HTMLElement && Math.abs(n.offsetTop - el.offsetTop) < el.offsetHeight) job.after.push(n);
+      }
+    }
+    jobs.push(job);
+  });
+  // marked only now: the stylesheet looks at this attribute, so marking each one while measuring
+  // made the browser restyle the page before every next measurement
+  fresh.forEach((el) => (el.dataset.revealDone = '1'));
+
+  primeTransforms(jobs.flatMap((j) => (j.kind === 'up' ? [j.el] : j.kind === 'grow' ? j.after : j.zoom ? [j.inner!] : [])));
+
+  const hide = (el: HTMLElement) => {
+    el.style.opacity = '0';
+    el.style.visibility = 'hidden';
+  };
+  const clipFrom = (j: Job) => (j.kind === 'clip' ? `inset(22% 26% 22% 26% round ${j.radius * 2.5}px)` : 'inset(-3px 100% -3px -3px round 999px)');
+  jobs.forEach((j) => {
+    const { el, inner } = j;
+    if (j.kind === 'clip') {
+      el.style.backgroundColor = j.color;
+      el.style.clipPath = clipFrom(j);
+      if (inner) {
+        inner.style.opacity = '0';
+        inner.style.filter = 'blur(14px)';
+        if (j.zoom) inner.style.transform = 'scale(1.28)';
+      }
+    } else if (j.kind === 'grow') {
+      el.style.clipPath = clipFrom(j);
+      hide(el);
+      j.after.forEach((n) => (n.style.transform = `translateX(${-j.shift}px)`));
+    } else {
+      hide(el);
+      el.style.transform = 'translateY(36px)';
+    }
+  });
+
+  const later = { immediateRender: false };
+  jobs.forEach((j) => {
+    const { el, delay, inner, zoom, after, shift } = j;
     const st = { trigger: el, start: 'top 92%', once: true };
-    if (el.dataset.reveal === 'clip') {
+    const from = clipFrom(j);
+    if (j.kind === 'clip') {
       // Media frames: a small rounded block of colour in the middle of the frame opens out to
       // fill it, and the picture comes into focus on top of it, settling from a soft zoom.
       // The colour is the project's own accent when there is one, else the next palette colour.
-      const inner = el.querySelector<HTMLElement>('img, video');
-      const color = revealColor(el);
-      const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
       const tl = gsap.timeline({
         delay,
         scrollTrigger: st,
         onComplete: () => {
           gsap.set(el, { clearProps: 'clipPath,backgroundColor' });
-          if (inner) gsap.set(inner, { clearProps: inner.hasAttribute('data-parallax') ? 'opacity,filter' : 'opacity,filter,transform' });
+          if (inner) gsap.set(inner, { clearProps: zoom ? 'opacity,filter,transform' : 'opacity,filter' });
         },
       });
-      gsap.set(el, { backgroundColor: color });
-      tl.fromTo(el, { clipPath: `inset(22% 26% 22% 26% round ${radius * 2.5}px)` }, { clipPath: `inset(0% 0% 0% 0% round ${radius}px)`, duration: 1.1, ease: 'expo.inOut' }, 0);
+      tl.fromTo(el, { clipPath: from }, { clipPath: `inset(0% 0% 0% 0% round ${j.radius}px)`, duration: 1.1, ease: 'expo.inOut', ...later }, 0);
       if (inner) {
-        tl.fromTo(inner, { opacity: 0, filter: 'blur(14px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.8, ease: 'power2.out' }, 0.38);
-        if (!inner.hasAttribute('data-parallax')) tl.fromTo(inner, { scale: 1.28 }, { scale: 1, duration: 1.6, ease: 'expo.out' }, 0.22);
+        tl.fromTo(inner, { opacity: 0, filter: 'blur(14px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.8, ease: 'power2.out', ...later }, 0.38);
+        if (zoom) tl.fromTo(inner, { scale: 1.28 }, { scale: 1, duration: 1.6, ease: 'expo.out', ...later }, 0.22);
       }
       reveals.set(el, tl);
-    } else if (el.dataset.reveal === 'grow') {
-      // Something set between words (the inner pages' title capsule): it starts with no width, so
-      // the words around it read as one phrase, then opens up and pushes them apart. It is also
-      // invisible until it opens (closed, its outline would show as a thin line between the words),
-      // and its hover transition is off meanwhile, or it would trail behind every step of the tween.
-      const gap = parseFloat(getComputedStyle(el.parentElement!).columnGap) || 0;
-      gsap.fromTo(
-        el,
-        { width: 0, marginLeft: -gap, autoAlpha: 0, transition: 'none' },
-        { width: el.offsetWidth, marginLeft: 0, autoAlpha: 1, duration: 1.15, ease: 'expo.inOut', delay, scrollTrigger: st, clearProps: 'width,marginLeft,opacity,visibility,transition' },
-      );
+    } else if (j.kind === 'grow') {
+      // Something set between words (the inner pages' title capsule): the words around it first
+      // read as one phrase, then it opens up and pushes the ones after it apart. Only a clip and
+      // transforms move (no width), so nothing is laid out again while it plays: the capsule keeps
+      // its size and is uncovered from its left edge, while what follows it on its line slides
+      // from where the capsule starts to its own place. It fades in as it starts to open (closed,
+      // its outline would show as a thin line between the words). The clip reaches a few pixels
+      // past the edges, so the outline is not cut off at the end.
+      const tl = gsap.timeline({
+        delay,
+        scrollTrigger: st,
+        onComplete: () => {
+          // the words after it keep their (zero) move, so they stay on their layer (see UNSNAP)
+          gsap.set(el, { clearProps: 'clipPath,opacity,visibility' });
+        },
+      });
+      tl.fromTo(el, { clipPath: from }, { clipPath: 'inset(-3px -2% -3px -3px round 999px)', duration: 1.15, ease: 'expo.inOut', ...later }, 0);
+      tl.fromTo(el, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.35, ease: 'power1.in', ...later }, 0.12);
+      if (after.length) tl.fromTo(after, { x: -shift, ...UNSNAP.from }, { x: 0, ...UNSNAP.text, duration: 1.15, ease: 'expo.inOut', ...later }, 0);
     } else {
-      gsap.fromTo(el, { autoAlpha: 0, y: 36 }, { autoAlpha: 1, y: 0, duration: 1.1, ease: 'expo.out', delay, scrollTrigger: st });
+      gsap.fromTo(el, { autoAlpha: 0, y: 36, ...UNSNAP.from }, { autoAlpha: 1, y: 0, ...UNSNAP.to, duration: 1.1, ease: 'expo.out', delay, scrollTrigger: st, ...later });
     }
   });
 
@@ -277,21 +384,35 @@ export function initTilt() {
   if (reduced || !finePointer) return;
   document.querySelectorAll<HTMLElement>('[data-tilt]').forEach((el) => {
     const host = el.closest<HTMLElement>('a') ?? el;
-    gsap.set(el, { transformPerspective: 900 });
-    const rx = gsap.quickTo(el, 'rotationX', { duration: 0.7, ease: 'power3' });
-    const ry = gsap.quickTo(el, 'rotationY', { duration: 0.7, ease: 'power3' });
+    // set up the first time the pointer arrives (doing it for every card at the start made GSAP
+    // read each card's style up front, which held up the page start)
+    let rx: gsap.QuickToFunc | null = null;
+    let ry: gsap.QuickToFunc | null = null;
     host.addEventListener('pointermove', (e) => {
+      if (!rx || !ry) {
+        gsap.set(el, { transformPerspective: 900 });
+        rx = gsap.quickTo(el, 'rotationX', { duration: 0.7, ease: 'power3' });
+        ry = gsap.quickTo(el, 'rotationY', { duration: 0.7, ease: 'power3' });
+      }
       const r = el.getBoundingClientRect();
       if (!r.width) return;
       ry(((e.clientX - r.left) / r.width - 0.5) * 9);
       rx(-((e.clientY - r.top) / r.height - 0.5) * 9);
     });
     host.addEventListener('pointerleave', () => {
-      rx(0);
-      ry(0);
+      rx?.(0);
+      ry?.(0);
     });
   });
 }
+
+/** How much `el` is scaled on screen (by itself or its parents): its drawn width over its laid-out
+ * width. Divide a measured width by it to get the laid-out one: text fitted while the intro's zoom
+ * was still on came out too big otherwise (and the word, grown wider, fitted itself again, bigger). */
+export const shownScale = (el: HTMLElement) => {
+  const w = el.offsetWidth;
+  return w ? el.getBoundingClientRect().width / w || 1 : 1;
+};
 
 /** Sizes single-line display text so it spans its container exactly (data-fit, optional data-fit-max="vh"). */
 export function initFit() {
@@ -307,7 +428,7 @@ export function initFit() {
     inner.style.fontSize = '100px';
     const range = document.createRange();
     range.selectNodeContents(inner);
-    const natural = range.getBoundingClientRect().width;
+    const natural = range.getBoundingClientRect().width / shownScale(el);
     inner.style.fontSize = prev;
     if (!natural) return;
     const maxVh = num(el.dataset.fitMax, 0);

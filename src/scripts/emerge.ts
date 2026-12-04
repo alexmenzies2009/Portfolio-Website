@@ -55,7 +55,8 @@ export function initEmerge(mosaic: Mosaic, info: Record<string, Info>) {
   // how quickly cards fly (1 = the original, slower timing) and how long they stay out
   const pace = () => 0.75;
   const lifetime = () => gsap.utils.random(3.5, 5.5) * (reduced ? 1.4 : 1);
-  const paused = () => (peek && !peek.hidden) || document.hidden;
+  // (not while the intro is still on: its zoom scales the hero, and spots measured then would be off)
+  const paused = () => (peek && !peek.hidden) || document.hidden || document.documentElement.classList.contains('is-loading');
 
   // text areas, in px from the hero's top left, grown by a margin
   const blockedAreas = (pad: number) => {

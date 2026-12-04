@@ -1,7 +1,7 @@
 // The big kinetic word on the home page. Each letter is a variable-font glyph whose width and
 // weight follow the pointer: letters near the cursor swell, the rest give way, so the word
 // always spans the full width. With no pointer (or on touch) a slow wave runs through it.
-import { gsap, reduced, finePointer } from './motion';
+import { gsap, reduced, finePointer, UNSNAP, shownScale } from './motion';
 
 const BASE_W = 100;
 const BASE_G = 800;
@@ -22,7 +22,7 @@ export function initWordmark() {
       lastWidth = avail;
       inners.forEach((i) => setAxes(i, BASE_W, BASE_G));
       el.style.fontSize = '100px';
-      const natural = outers.reduce((sum, o) => sum + o.getBoundingClientRect().width, 0);
+      const natural = outers.reduce((sum, o) => sum + o.getBoundingClientRect().width, 0) / shownScale(el);
       if (natural) el.style.fontSize = `${((100 * avail) / natural) * 0.985}px`;
     };
     fit();
@@ -32,7 +32,8 @@ export function initWordmark() {
     document.fonts?.ready.then(fit);
 
     if (reduced) return;
-    gsap.from(inners, { yPercent: 118, duration: 1.35, ease: 'expo.out', stagger: 0.055, delay: 0.3 });
+    // fromTo, not from: a from() re-reads every letter's place as it starts (see motion.ts)
+    gsap.fromTo(inners, { yPercent: 118, ...UNSNAP.from }, { yPercent: 0, ...UNSNAP.text, duration: 1.35, ease: 'expo.out', stagger: 0.055, delay: 0.3 });
 
     const cur = inners.map(() => ({ w: BASE_W, g: BASE_G }));
     let pointerX = 0.5;

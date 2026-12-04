@@ -116,14 +116,34 @@ const share = image ? (await getImage({ src: image, width: 1200, height: 630, fi
     <noscript><style>[data-split],[data-reveal]{visibility:visible!important}</style></noscript>
   </head>
   <body id="top">
+    <!-- The intro, a print proof: crop marks draw in, the logo arrives as three colour plates out of
+         register that slide into place and settle into one mark; then a window opens from the crop
+         marks out past the screen's edges (the sheet is four panels around the frame, which slide
+         apart, and a plug inside it) and the page grows into place through it. All CSS (global.css,
+         "intro"), so it stays smooth while the page loads behind it; loader.ts says when to leave. -->
     <div class="loader" aria-hidden="true">
-      <div class="loader__clip"><div class="loader__mark"><Logo /></div></div>
-      <div class="loader__foot">
-        <div class="loader__row mono">
-          <span>{site.name} — Portfolio</span>
-          <span data-loader-count>000</span>
+      <div class="loader__proof">
+        <div class="loader__frame">
+          {['t', 'r', 'b', 'l'].map((s) => <span class={`loader__panel loader__panel--${s}`} />)}
+          {['tl', 'tr', 'bl', 'br'].map((c) => <span class={`loader__crop loader__crop--${c}`} />)}
+          {['t', 'b'].map((p) => (
+            <svg class={`loader__target loader__target--${p}`} viewBox="0 0 20 20">
+              <circle cx="10" cy="10" r="5.5" />
+              <path d="M10 0v20M0 10h20" />
+            </svg>
+          ))}
+          <div class="loader__plates">
+            {['c', 'm', 'y', 'k'].map((p) => (
+              <div class={`loader__plate loader__plate--${p}`}>
+                <Logo />
+              </div>
+            ))}
+          </div>
         </div>
-        <div class="loader__bar"><i data-loader-bar></i></div>
+        <p class="loader__cap mono"><span>{site.name} — {site.role}</span></p>
+      </div>
+      <div class="loader__foot mono">
+        <span class="loader__label"><span>Portfolio — {new Date().getFullYear()}</span></span>
       </div>
     </div>
     <a class="skip" href="#main">Skip to content</a>
