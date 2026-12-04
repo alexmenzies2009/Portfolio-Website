@@ -40,13 +40,17 @@ export const nav = [
 /** Page colour by path, for the label at the top of each page. */
 export const tintFor = (href: string) => nav.find((n) => n.href === href)?.tint;
 
-/** "brand" is each network's own colour, shown when its link is hovered. */
+/** "brand" is each network's own colour, shown when its link is hovered; "icon" is a file name in
+ * src/assets/social (monochrome SVGs in currentColor, from Simple Icons). */
 export const socials = [
-  { label: 'LinkedIn', href: 'https://www.linkedin.com/in/alex-menzies', brand: '#0A66C2' },
-  { label: 'Instagram', href: 'https://www.instagram.com/mnzsalex/', brand: '#FF0069' },
-  { label: 'Facebook', href: 'https://www.facebook.com/alex.menzies.965/', brand: '#0866FF' },
-  { label: 'Behance', href: 'https://www.behance.net/alexmenzies1', brand: '#1769FF' },
+  { label: 'LinkedIn', href: 'https://www.linkedin.com/in/alex-menzies', brand: '#0A66C2', icon: 'linkedin' },
+  { label: 'Instagram', href: 'https://www.instagram.com/mnzsalex/', brand: '#FF0069', icon: 'instagram' },
+  { label: 'Facebook', href: 'https://www.facebook.com/alex.menzies.965/', brand: '#0866FF', icon: 'facebook' },
+  { label: 'Behance', href: 'https://www.behance.net/alexmenzies1', brand: '#1769FF', icon: 'behance' },
 ];
+const socialIcons = import.meta.glob<string>('../assets/social/*.svg', { query: '?raw', import: 'default', eager: true });
+/** A network's icon as inline SVG markup. */
+export const socialIcon = (name: string) => socialIcons[`../assets/social/${name}.svg`] ?? '';
 
 export const services: { name: string; image: ImageMetadata }[] = [
   { name: 'Graphics', image: svcGraphics },
@@ -59,7 +63,8 @@ export const about = {
   portrait,
   quotes: ['The best way to predict the future is to create it.', 'Stand high long enough and your lightning will come.'],
   experience: [
-    { name: 'Business Out of the Box', role: 'Graphic designer', when: 'Present', href: '' },
+    { name: 'CBRE', role: 'Graphic designer', when: 'May 2025 – Present', href: 'https://www.cbre.be' },
+    { name: 'Business Out of the Box', role: 'Graphic designer', when: 'Until May 2025', href: '' },
     { name: 'Ad Delhaize', role: 'Shop assistant', when: '2016 – 2023', href: 'https://stores.delhaize.be/nl/ad-delhaize-groot-bijgaarden' },
     { name: 'Intern Blue2Purple', role: 'Motion design / Creative', when: '2022', href: 'https://blue2purple.com' },
     { name: 'Lifestyle Consultancy & Gym', role: 'Fitness instructor', when: '2020', href: 'https://unitygym.be' },
@@ -70,10 +75,11 @@ export const about = {
     { name: 'Don Bosco — Groot-Bijgaarden', role: 'Business support', when: '2013 – 2019', href: 'http://www.donboscogb.be' },
   ],
   skills: [
-    { group: 'Program', items: ['Illustrator', 'Photoshop', 'InDesign', 'Adobe XD', 'Animate', 'After Effects'] },
-    { group: 'Design', items: ['Graphics', 'UI/UX'] },
-    { group: 'Animation', items: ['Motion Graphics'] },
-    { group: 'Website', items: ['No-code tools'] },
+    { group: 'Program', items: ['Illustrator', 'Photoshop', 'InDesign', 'Adobe XD', 'After Effects', 'Premiere Pro', 'Animate', 'Canva'] },
+    { group: 'Design', items: ['Graphics', 'Branding & logos', 'Illustration', 'Print & editorial', 'Campaign banners', 'Social media visuals', 'UI/UX'] },
+    { group: 'Animation', items: ['Motion graphics', 'Animated banners', 'Video editing'] },
+    { group: 'Website', items: ['Web design', 'App design', 'Prototyping', 'No-code tools'] },
+    { group: 'AI', items: ['Claude', 'Gemini', 'ChatGPT', 'Midjourney', 'AI image generation'] },
   ],
   interests: ['Gaming', 'Festivals', 'Sci-fi', 'Technology', 'Traveling'],
 };

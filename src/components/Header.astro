@@ -10,7 +10,6 @@ import { site } from '../data/site';
   <div class="hdr__right">
     <button class="hdr__theme" type="button" data-theme-toggle aria-label="Switch to light mode">
       <span class="hdr__dial" aria-hidden="true"></span>
-      <span class="mono" data-theme-label>Light</span>
     </button>
   <button class="hdr__toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="menu" aria-label="Open menu">
     <span class="mono" data-menu-label>Menu</span>
@@ -54,11 +53,11 @@ import { site } from '../data/site';
     align-items: center;
     gap: clamp(0.75rem, 2vw, 2rem);
   }
+  /* icon only: the padding keeps a comfortable hit area around the 15px dial */
   .hdr__theme {
     display: inline-flex;
     align-items: center;
-    gap: 0.75em;
-    padding: 0.9rem 0;
+    padding: 0.9rem 0.6rem;
   }
   /* half-filled dial that flips when the theme changes */
   .hdr__dial {
@@ -77,11 +76,6 @@ import { site } from '../data/site';
   }
   :global(html[data-theme='light']) .hdr__theme:hover .hdr__dial {
     rotate: 225deg;
-  }
-  @media (max-width: 480px) {
-    .hdr__theme .mono {
-      display: none;
-    }
   }
   .hdr__toggle {
     display: inline-flex;

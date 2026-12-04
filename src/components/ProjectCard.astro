@@ -13,11 +13,18 @@ interface Props {
   large?: boolean;
   parallax?: boolean;
   eager?: boolean;
+  /** Seconds the image reveal waits once the card scrolls into view. */
+  delay?: number;
   class?: string;
 }
-const { entry, sizes = '(min-width: 1100px) 33vw, (min-width: 640px) 50vw, 100vw', ratio, large = false, parallax = false, eager = false, class: cls } = Astro.props;
+const { entry, sizes = '(min-width: 1100px) 33vw, (min-width: 640px) 50vw, 100vw', ratio, large = false, parallax = false, eager = false, delay, class: cls } = Astro.props;
 const { title, category, tools, cover, accent, number, tags } = entry.data;
 const pad = (n: number) => String(n).padStart(2, '0');
+// The frame crops the picture: a wide picture in a tall frame is shown much wider than the frame
+// itself. The sizes hint is scaled up by that much, so the browser fetches a file sharp enough.
+const [fw, fh] = (ratio ?? '4 / 5').split('/').map(Number);
+const crop = Math.max(1, cover.width / cover.height / (fw / fh));
+const fitSizes = crop > 1.02 ? sizes.replace(/(\d+(?:\.\d+)?)vw/g, (_m, n: string) => `${Math.min(200, Math.round(Number(n) * crop))}vw`) : sizes;
 ---
 
 <a
@@ -30,14 +37,14 @@ const pad = (n: number) => String(n).padStart(2, '0');
   style={`--tag-tint:${tintOf(tags[0])};${accent ? `--card-accent:${accent};--card-on:#09090a` : ''}`}
 >
   <div class="card__frame" data-tilt>
-    <div class="card__media" data-cover={entry.id} data-reveal="clip" style={ratio ? `--ar:${ratio}` : undefined}>
+    <div class="card__media" data-cover={entry.id} data-reveal="clip" data-delay={delay ? delay.toFixed(2) : undefined} style={ratio ? `--ar:${ratio}` : undefined}>
       <div class="card__zoom">
         <Image
           src={cover}
           alt=""
-          widths={[480, 800, 1200, 1600, 2000]}
-          sizes={sizes}
-          quality={76}
+          widths={[480, 800, 1200, 1600, 2000, 2560]}
+          sizes={fitSizes}
+          quality={80}
           loading={eager ? 'eager' : 'lazy'}
           class="card__img"
           data-parallax={parallax ? '0.06' : undefined}

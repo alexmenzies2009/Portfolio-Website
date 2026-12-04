@@ -6,3 +6,89 @@
 
 [build.environment]
   NODE_VERSION = "22"
+
+# Test and backup pages are for local use only (npm run dev, then open the address). Online they
+# answer "not found", even though they are part of the build.
+[[redirects]]
+  from = "/test"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/test/*"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/testv2"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/testv2/*"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/backup"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/backup/*"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/backup-strip"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/backup-strip/*"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/classic"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/classic/*"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/work-classic"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/work-classic/*"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/bento"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/bento/*"
+  to = "/404.html"
+  status = 404
+  force = true

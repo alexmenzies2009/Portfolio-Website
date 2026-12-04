@@ -48,6 +48,8 @@ const share = image ? (await getImage({ src: image, width: 1200, height: 630, fi
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- page-to-page cross-fade: the opt-in sits inline so the browser sees it before any stylesheet -->
+    <style is:inline>@view-transition { navigation: auto; }</style>
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
     <meta name="theme-color" content="#09090a" />
@@ -58,6 +60,7 @@ const share = image ? (await getImage({ src: image, width: 1200, height: 630, fi
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preload" href={sansUrl} as="font" type="font/woff2" crossorigin />
     <link rel="preload" href={monoUrl} as="font" type="font/woff2" crossorigin />
+    <slot name="head" />
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={site.name} />
@@ -96,65 +99,18 @@ const share = image ? (await getImage({ src: image, width: 1200, height: 630, fi
           d.classList.remove('is-loading');
         }, 9000);
 
-        // Shared-element page transition: a project's cover morphs between its card and its page.
-        document.addEventListener(
-          'click',
-          function (e) {
-            var a = e.target && e.target.closest ? e.target.closest('a[data-project-link]') : null;
-            if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-            var media = a.querySelector('[data-cover]');
-            if (!media || media.offsetWidth < 24) return;
-            document.querySelectorAll('.vt-cover').forEach(function (n) {
-              n.classList.remove('vt-cover');
-            });
-            media.classList.add('vt-cover');
-          },
-          true,
-        );
-        addEventListener('pageswap', function () {
-          try {
-            sessionStorage.setItem('vt:from', location.pathname);
-          } catch (err) {}
-        });
-        // The element a cover lands on must be fully visible in the new page's first frame (that is
-        // what the transition captures): skip its reveal animation and show its image at once.
-        var settle = function (el) {
-          el.dataset.revealDone = '1';
-          el.querySelectorAll('img').forEach(function (img) {
-            img.loading = 'eager';
-            img.classList.add('is-loaded');
-          });
+        // Page changes are a plain cross-fade (global.css); no picture travels between pages, so every
+        // image loads with its own reveal. A skipped transition (hidden tab, slow load) is fine.
+        var quiet = function (e) {
+          var vt = e.viewTransition;
+          if (!vt) return;
+          var none = function () {};
+          vt.ready.catch(none);
+          vt.finished.catch(none);
+          if (vt.updateCallbackDone) vt.updateCallbackDone.catch(none);
         };
-        addEventListener('pagereveal', function (e) {
-          var hero = document.querySelector('[data-hero-cover]');
-          var restore = function () {
-            document.querySelectorAll('.vt-cover').forEach(function (n) {
-              if (n !== hero) n.classList.remove('vt-cover');
-            });
-            if (hero) hero.classList.add('vt-cover');
-          };
-          if (!e.viewTransition) return restore();
-          if (hero) settle(hero);
-          // a skipped transition (hidden tab, slow load) is fine: the page simply appears
-          e.viewTransition.ready.catch(function () {});
-          var from = null;
-          try {
-            from = sessionStorage.getItem('vt:from');
-          } catch (err) {}
-          var m = from && from.match(/^\/work\/([^/]+)\/?$/);
-          if (m && !hero) {
-            var cards = document.querySelectorAll('[data-cover="' + m[1] + '"]');
-            for (var i = 0; i < cards.length; i++) {
-              var r = cards[i].getBoundingClientRect();
-              if (r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth) {
-                cards[i].classList.add('vt-cover');
-                settle(cards[i]);
-                break;
-              }
-            }
-          }
-          e.viewTransition.finished.then(restore, restore);
-        });
+        addEventListener('pageswap', quiet);
+        addEventListener('pagereveal', quiet);
       })();
     </script>
     <noscript><style>[data-split],[data-reveal]{visibility:visible!important}</style></noscript>

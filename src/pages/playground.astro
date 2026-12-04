@@ -1,7 +1,7 @@
 ---
 import { Image, getImage } from 'astro:assets';
 import Base from '../layouts/Base.astro';
-import PageHero from '../components/PageHero.astro';
+import PageHead from '../components/PageHead.astro';
 import ContactCta from '../components/ContactCta.astro';
 import { site, playground, tintFor } from '../data/site';
 
@@ -16,9 +16,18 @@ const pieces = await Promise.all(
 ---
 
 <Base title="Playground" description={site.playgroundIntro} image={playground[0].image}>
-  <PageHero eyebrow="Explore the" lines={['Play', 'ground']} count={pieces.length} tint={tintFor('/playground/')}>
-    <p class="pg-intro pretty" data-split data-delay="0.55">{site.playgroundIntro}</p>
-  </PageHero>
+  <PageHead
+    title={['Play', 'ground']}
+    count={pieces.length}
+    intro={site.playgroundIntro}
+    slides={pieces.map((p) => ({ label: p.title, image: p.image, click: `.pg__item--${p.n} .pg__shot`, accent: p.accent || undefined }))}
+    facts={[
+      { label: 'Pieces', value: pad(pieces.length) },
+      { label: 'Medium', value: 'AI imagery' },
+      { label: site.locationShort, clock: true },
+    ]}
+    tint={tintFor('/playground/')}
+  />
 
   <section class="pg-film wrap">
     <div class="pg-film__frame frame" data-film>
@@ -59,13 +68,6 @@ const pieces = await Promise.all(
 </script>
 
 <style>
-  .pg-intro {
-    max-width: 36ch;
-    font-size: var(--fs-lead);
-    font-weight: 500;
-    line-height: 1.16;
-    letter-spacing: -0.022em;
-  }
   .pg-film {
     padding-top: clamp(2.5rem, 6vw, 6rem);
   }

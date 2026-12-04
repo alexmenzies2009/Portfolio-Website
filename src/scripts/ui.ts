@@ -119,12 +119,10 @@ export function initAccent() {
 export function initTheme() {
   const btn = document.querySelector<HTMLButtonElement>('[data-theme-toggle]');
   if (!btn) return;
-  const label = btn.querySelector<HTMLElement>('[data-theme-label]');
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   const isLight = () => html.dataset.theme === 'light';
   const sync = () => {
     const next = isLight() ? 'dark' : 'light';
-    if (label) label.textContent = next;
     btn.setAttribute('aria-label', `Switch to ${next} mode`);
     if (meta) meta.content = isLight() ? '#f3f0ea' : '#09090a';
   };
@@ -141,7 +139,7 @@ export function initTheme() {
     const start = (document as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void>; ready: Promise<void> } }).startViewTransition;
     if (!start || reduced) return apply();
     const r = btn.getBoundingClientRect();
-    html.style.setProperty('--tx', `${r.left + 8}px`);
+    html.style.setProperty('--tx', `${r.left + r.width / 2}px`);
     html.style.setProperty('--ty', `${r.top + r.height / 2}px`);
     html.classList.add('theme-switching');
     const done = () => html.classList.remove('theme-switching');
@@ -342,12 +340,19 @@ export function initLightbox() {
     count.textContent = `${pad(index + 1)} / ${pad(items.length)}`;
     if (items.length < 2) dlg.classList.add('is-single');
   };
+  // the viewer sits in the top layer, above the custom cursor: the cursor moves in with it
+  const cursor = document.querySelector<HTMLElement>('.cursor');
+  const cursorHome = cursor?.parentElement ?? null;
   const open = (i: number) => {
     show(i);
     dlg.showModal();
+    if (cursor) dlg.append(cursor);
     lockScroll(true);
   };
-  dlg.addEventListener('close', () => lockScroll(false));
+  dlg.addEventListener('close', () => {
+    if (cursor && cursorHome) cursorHome.append(cursor);
+    lockScroll(false);
+  });
   items.forEach((it, i) => it.addEventListener('click', () => open(i)));
   dlg.addEventListener('click', (e) => {
     if (e.target === dlg || e.target === stage) dlg.close();

@@ -1,7 +1,7 @@
 ---
 import { getWork } from '../../lib/work';
 import Base from '../../layouts/Base.astro';
-import PageHero from '../../components/PageHero.astro';
+import PageHead from '../../components/PageHead.astro';
 import ProjectCard from '../../components/ProjectCard.astro';
 import ContactCta from '../../components/ContactCta.astro';
 import { site, tintFor } from '../../data/site';
@@ -11,14 +11,33 @@ const work = await getWork();
 // Filter buttons, in this order. A project shows under a filter when its "tags" include it.
 const FILTERS = ['Branding', 'Design', 'Print', 'UI/UX', 'Animation', 'AI'];
 const count = (tag: string) => work.filter((p) => p.data.tags.includes(tag)).length;
+// the cards of one row do not all open at once: each takes one of four short waits, in a shuffled
+// order that changes from row to row (a fixed shuffle, so every build is the same)
+let seed = 7;
+const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+const waits = work.map(() => 0);
+for (let row = 0; row < work.length; row += 4) {
+  const order = [0, 0.14, 0.28, 0.42].sort(() => rand() - 0.5);
+  for (let k = 0; k < 4 && row + k < work.length; k++) waits[row + k] = order[k];
+}
 ---
 
 <Base title="Work" description={site.allWorkIntro}>
-  <PageHero eyebrow="Work" lines={['All', 'Projects']} count={work.length} tint={tintFor('/work/')} />
+  <PageHead
+    title={['All', 'projects']}
+    count={work.length}
+    intro={site.allWorkIntro}
+    slides={work.slice(0, 12).map((p) => ({ label: p.data.title, image: p.data.cover, href: `/work/${p.id}/`, accent: p.data.accent }))}
+    facts={[
+      { label: 'Projects', value: String(work.length) },
+      { label: 'Disciplines', value: String(FILTERS.length) },
+      { label: site.locationShort, clock: true },
+    ]}
+    tint={tintFor('/work/')}
+  />
 
   <section class="wk wrap">
     <div class="wk__bar">
-      <p class="wk__intro pretty" data-split data-delay="0.5">{site.allWorkIntro}</p>
       <div class="wk__tools" data-reveal data-delay="0.6">
         <div class="wk__filters" role="group" aria-label="Filter projects">
           <button class="bracket" type="button" data-filter="all" aria-pressed="true">All<sup>{work.length}</sup></button>
@@ -42,7 +61,7 @@ const count = (tag: string) => work.filter((p) => p.data.tags.includes(tag)).len
       {
         work.map((p, i) => (
           <li class="wk__item" data-item data-tags={p.data.tags.join('|')}>
-            <ProjectCard entry={p} eager={i < 3} />
+            <ProjectCard entry={p} eager={i < 4} delay={waits[i]} sizes="(min-width: 1200px) 24vw, (min-width: 900px) 31vw, (min-width: 640px) 48vw, 100vw" />
           </li>
         ))
       }
@@ -212,13 +231,6 @@ const count = (tag: string) => work.filter((p) => p.data.tags.includes(tag)).len
     grid-template-columns: minmax(0, 1fr);
     gap: clamp(1.5rem, 3vw, 2.75rem);
   }
-  .wk__intro {
-    max-width: 38ch;
-    font-size: var(--fs-lead);
-    font-weight: 500;
-    line-height: 1.16;
-    letter-spacing: -0.022em;
-  }
   .wk__tools {
     display: flex;
     flex-wrap: wrap;
@@ -258,12 +270,23 @@ const count = (tag: string) => work.filter((p) => p.data.tags.includes(tag)).len
   /* ----- grid view ----- */
   .wk__list[data-view='grid'] {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: clamp(2rem, 3.6vw, 4rem) var(--gap);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: clamp(1.75rem, 3vw, 3.25rem) var(--gap);
   }
-  /* a gentle stagger so the grid does not read as a spreadsheet */
-  .wk__list[data-view='grid'] .wk__item:nth-child(3n + 2 of :not([hidden])) {
-    margin-top: clamp(0rem, 3.5vw, 4rem);
+  /* a gentle stagger so the grid does not read as a spreadsheet: columns 2 and 4 sit lower */
+  .wk__list[data-view='grid'] .wk__item:is(:nth-child(4n + 2 of :not([hidden])), :nth-child(4n + 4 of :not([hidden]))) {
+    margin-top: clamp(0rem, 3vw, 3.5rem);
+  }
+  /* four across the cards are narrow: number and name only, a little smaller */
+  .wk__list[data-view='grid'] :global(.card__tools) {
+    display: none;
+  }
+  .wk__list[data-view='grid'] :global(.card__meta) {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.6rem;
+  }
+  .wk__list[data-view='grid'] :global(.card__title) {
+    font-size: clamp(1.1rem, 0.9rem + 0.5vw, 1.5rem);
   }
 
   /* ----- list view: same cards, shown as rows ----- */
@@ -371,7 +394,18 @@ const count = (tag: string) => work.filter((p) => p.data.tags.includes(tag)).len
     opacity: 0;
   }
 
-  @media (max-width: 1100px) {
+  @media (max-width: 1200px) {
+    .wk__list[data-view='grid'] {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .wk__list[data-view='grid'] .wk__item:is(:nth-child(4n + 2 of :not([hidden])), :nth-child(4n + 4 of :not([hidden]))) {
+      margin-top: 0;
+    }
+    .wk__list[data-view='grid'] .wk__item:nth-child(3n + 2 of :not([hidden])) {
+      margin-top: clamp(0rem, 3.5vw, 4rem);
+    }
+  }
+  @media (max-width: 900px) {
     .wk__list[data-view='grid'] {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }

@@ -15,7 +15,6 @@ const { eyebrow, lines, count, max = 34, tint } = Astro.props;
 ---
 
 <section class="phero wrap">
-  <canvas class="phero__dust" data-dust data-map="/mosaic/map.json" data-atlas="/mosaic/atlas.webp" aria-hidden="true"></canvas>
   <p class="eyebrow mono" data-reveal data-delay="0.55" style={tint ? `--tint: ${tint}` : undefined}>
     <span class="eyebrow__rule"></span>
     <span>{eyebrow}</span>
@@ -48,22 +47,6 @@ const { eyebrow, lines, count, max = 34, tint } = Astro.props;
     grid-template-columns: minmax(0, 1fr);
     gap: clamp(1.1rem, 2.4vw, 2.25rem);
     padding-top: calc(var(--header-h) + clamp(2rem, 8vh, 6rem));
-  }
-  /* the same drifting particles as around the portrait on the home page */
-  .phero__dust {
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 1.6s var(--ease-out);
-    -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent);
-    mask-image: linear-gradient(to bottom, #000 70%, transparent);
-  }
-  .phero__dust:global(.is-live) {
-    opacity: 1;
   }
   .phero__count {
     color: var(--tint, var(--fg));

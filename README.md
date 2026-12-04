@@ -102,8 +102,13 @@ are all it needs to do.
   `<Home emerge />` in `src/pages/index.astro`.
 - `/backup` is the portrait where hovering magnifies the thumbnails (`<Home mosaic />`).
 - `/classic` is the earliest hero, contour map and image trail (`<Home />`).
+- `/test` is the home page with editorial type (a serif italic beside the bold sans).
+- `/work-classic/<project>/` is the project page as it was before the bento grid. To switch back,
+  copy `src/pages/work-classic/[slug].astro` over `src/pages/work/[slug].astro` and change its
+  `/work-classic/` links back to `/work/`.
 
-The backups are not linked from the menu and are hidden from search engines.
+The backups and tests only open on your own computer (`npm run dev`). Online they answer
+"not found" (see `netlify.toml`), and they are hidden from search engines.
 
 ## Contact form
 

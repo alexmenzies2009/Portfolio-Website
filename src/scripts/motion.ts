@@ -1,7 +1,8 @@
 // Scroll + reveal system. Everything here is driven by data-attributes in the markup:
 //
 //   data-split="lines|words|chars"  text that rises out of a mask when it enters the viewport
-//   data-reveal                     block that fades up            (data-reveal="clip": a block of colour opens into the image)
+//   data-reveal                     block that fades up            (data-reveal="clip": a block of colour opens into the image;
+//                                                                    data-reveal="grow": opens from no width, pushing its neighbours apart)
 //   data-delay="0.2"                extra delay for either of the above
 //   data-parallax="0.1"             image drifts inside its frame while scrolling
 //   data-kinetic="75,125"           variable-font width is scrubbed by scroll
@@ -40,14 +41,8 @@ const num = (v: string | undefined, fallback: number) => (v === undefined || v =
 const PALETTE = ['--c-yellow', '--c-cyan', '--c-violet', '--c-red', '--c-pink', '--c-orange', '--c-green'];
 let nextColor = 0;
 
-// Leaving the page while a clicked card is still opening: finish it, so the cover that travels to
-// the next page is the whole picture, not a half-open block of colour.
+// every running media reveal, so a block of them can be finished at once (finishReveals)
 const reveals = new Map<HTMLElement, gsap.core.Timeline>();
-addEventListener('pageswap', () => {
-  reveals.forEach((tl, el) => {
-    if (el.classList.contains('vt-cover') || el.querySelector('.vt-cover') || el.closest('.vt-cover')) tl.progress(1);
-  });
-});
 function revealColor(el: HTMLElement) {
   const own = el.closest<HTMLElement>('[data-accent]')?.dataset.accent || document.documentElement.dataset.accentBase;
   if (own) return own;
@@ -64,8 +59,16 @@ export function finishReveals(root: ParentNode) {
   });
 }
 
+// Coming back to a page (browser back / forward) that the browser could not keep in memory: what
+// is already on screen, or above it, was seen before, so it is shown at once instead of replaying
+// its reveal; only what lies further down still reveals while scrolling.
+let returning = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'back_forward';
+const seen = (el: HTMLElement) => returning && el.getBoundingClientRect().top < innerHeight;
+
 export function initReveals(root: ParentNode = document) {
   if (reduced) return;
+  // only the first pass on the page counts as "coming back"
+  queueMicrotask(() => (returning = false));
 
   // --- text
   root.querySelectorAll<HTMLElement>('[data-split]').forEach((el) => {
@@ -98,6 +101,7 @@ export function initReveals(root: ParentNode = document) {
   root.querySelectorAll<HTMLElement>('[data-reveal]').forEach((el) => {
     if (el.dataset.revealDone) return;
     el.dataset.revealDone = '1';
+    if (seen(el)) return;
     const delay = num(el.dataset.delay, 0);
     const st = { trigger: el, start: 'top 92%', once: true };
     if (el.dataset.reveal === 'clip') {
@@ -122,6 +126,17 @@ export function initReveals(root: ParentNode = document) {
         if (!inner.hasAttribute('data-parallax')) tl.fromTo(inner, { scale: 1.28 }, { scale: 1, duration: 1.6, ease: 'expo.out' }, 0.22);
       }
       reveals.set(el, tl);
+    } else if (el.dataset.reveal === 'grow') {
+      // Something set between words (the inner pages' title capsule): it starts with no width, so
+      // the words around it read as one phrase, then opens up and pushes them apart. It is also
+      // invisible until it opens (closed, its outline would show as a thin line between the words),
+      // and its hover transition is off meanwhile, or it would trail behind every step of the tween.
+      const gap = parseFloat(getComputedStyle(el.parentElement!).columnGap) || 0;
+      gsap.fromTo(
+        el,
+        { width: 0, marginLeft: -gap, autoAlpha: 0, transition: 'none' },
+        { width: el.offsetWidth, marginLeft: 0, autoAlpha: 1, duration: 1.15, ease: 'expo.inOut', delay, scrollTrigger: st, clearProps: 'width,marginLeft,opacity,visibility,transition' },
+      );
     } else {
       gsap.fromTo(el, { autoAlpha: 0, y: 36 }, { autoAlpha: 1, y: 0, duration: 1.1, ease: 'expo.out', delay, scrollTrigger: st });
     }

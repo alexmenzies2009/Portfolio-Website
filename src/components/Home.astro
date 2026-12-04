@@ -8,6 +8,9 @@ import Services from '../components/Services.astro';
 import ContactCta from '../components/ContactCta.astro';
 import Pill from '../components/Pill.astro';
 import { site, about } from '../data/site';
+// the serif italic for the type test (/test); its @font-face is only downloaded where it is used
+import '@fontsource-variable/fraunces/full-italic.css';
+import serifUrl from '@fontsource-variable/fraunces/files/fraunces-latin-full-italic.woff2?url';
 
 interface Props {
   /** The hero shows a portrait built from project thumbnails; hovering it lifts tiles out (/backup). */
@@ -18,12 +21,14 @@ interface Props {
   ring?: boolean;
   /** Test v2 (/testv2): a line runs down the whole page from the hero, pausing at each section (src/scripts/thread.ts). */
   thread?: boolean;
+  /** Test (/test): editorial type, a serif italic voice against the grotesk (html.tx, "Editorial type" in global.css). */
+  editorial?: boolean;
   /** Page title; leave out for the site's default title. */
   title?: string;
   /** Hide the page from search engines (the kept-for-reference versions). */
   noindex?: boolean;
 }
-const { mosaic: mosaicProp = false, emerge = false, ring = false, thread = false, title, noindex = false } = Astro.props;
+const { mosaic: mosaicProp = false, emerge = false, ring = false, thread = false, editorial = false, title, noindex = false } = Astro.props;
 const mosaic = mosaicProp || emerge;
 const work = await getWork();
 const featured = work.filter((p) => p.data.featured);
@@ -56,9 +61,16 @@ const ringProjects = [...featured, ...strip.filter((p) => !featured.includes(p))
 const letters = site.role.toUpperCase().split('');
 const pad = (n: number) => String(n).padStart(2, '0');
 const year = new Date().getFullYear();
+// type test: proper apostrophes, and the words that carry the statement set in the serif italic
+// (a comma or full stop after a word goes inside with it, so it never comes loose from the word)
+const introVoice = ['Graphic designer', 'web design', 'illustration', 'visuals'].reduce(
+  (s, w) => s.replace(new RegExp(`${w}([,.]?)`), (_m, p: string) => `<em class="voice">${w.toLowerCase()}${p}</em>`),
+  site.intro.replace(/'/g, '’'),
+);
 ---
 
-<Base title={title} noindex={noindex} htmlClass={thread ? 'has-thread' : undefined}>
+<Base title={title} noindex={noindex} htmlClass={[thread && 'has-thread', editorial && 'tx'].filter(Boolean).join(' ') || undefined}>
+  {editorial && <link slot="head" rel="preload" href={serifUrl} as="font" type="font/woff2" crossorigin />}
   <section
     class:list={['hero', mosaic && 'hero--mosaic', emerge && 'hero--color']}
     data-wordmark-zone
@@ -120,7 +132,7 @@ const year = new Date().getFullYear();
 
     <div class="hero__word wrap">
       <p class="hero__kicker mono" aria-hidden="true" data-reveal data-delay="0.85">
-        [<span class="hero__rot"><span data-rotate={JSON.stringify(site.disciplines)} data-rotate-colors={emerge ? JSON.stringify(site.disciplineAccents) : undefined}>{site.disciplines[0]}</span></span>]
+        {!editorial && '['}<span class="hero__rot"><span data-rotate={JSON.stringify(site.disciplines)} data-rotate-colors={emerge ? JSON.stringify(site.disciplineAccents) : undefined}>{site.disciplines[0]}</span></span>{!editorial && ']'}
       </p>
       <p class="wordmark" data-wordmark aria-hidden="true">
         {letters.map((ch) => <span class="wm__l"><span class="wm__i">{ch}</span></span>)}
@@ -165,7 +177,7 @@ const year = new Date().getFullYear();
       <span>About</span>
     </p>
     <div class="about__body">
-      <p class="about__text" data-scrub-words>{site.intro}</p>
+      {editorial ? <p class="about__text" data-scrub-words set:html={introVoice} /> : <p class="about__text" data-scrub-words>{site.intro}</p>}
       <div class="about__row" data-reveal>
         <Pill href="/about/" label="More about me" />
         <a class="about__face frame" href="/about/" tabindex="-1" aria-hidden="true">
@@ -175,20 +187,28 @@ const year = new Date().getFullYear();
     </div>
   </section>
 
-  <Services>
+  <Services index="02">
     <div class="svc-more" data-reveal>
       <Pill href="/stack/" label="Tools I use" ghost />
     </div>
   </Services>
 
-  <section class="work wrap section" data-rail="02">
+  <section class="work wrap section" data-rail="03">
     <header class="work__head grid">
       <p class="eyebrow mono work__eyebrow" data-reveal style="--tint: var(--c-violet)">
-        <span class="eyebrow__num">02</span>
+        <span class="eyebrow__num">03</span>
         <span class="eyebrow__rule"></span>
         <span>Work</span>
       </p>
-      <h2 class="work__title display" data-split="chars">Selected work</h2>
+      {
+        editorial ? (
+          <h2 class="work__title display" data-split="chars">
+            Selected <em class="voice">work</em>
+          </h2>
+        ) : (
+          <h2 class="work__title display" data-split="chars">Selected work</h2>
+        )
+      }
       <div class="work__side">
         <p class="work__intro pretty" data-split>{site.workIntro}</p>
         <div data-reveal>
@@ -224,12 +244,12 @@ const year = new Date().getFullYear();
     }
   </section>
 
-  <ContactCta index="03" />
+  <ContactCta index="04" />
 
   <div class="rail mono" aria-hidden="true" data-rail-ui>
     <span data-rail-now>01</span>
     <span class="rail__line"><i data-rail-fill></i></span>
-    <span>03</span>
+    <span>04</span>
   </div>
 </Base>
 
@@ -243,9 +263,12 @@ const year = new Date().getFullYear();
   initRing();
   initThread();
 
+  // the drifting particles behind the hero portrait: switched off for now, set to true to bring them back
+  const HERO_PARTICLES = false;
+
   const emergeLayer = document.querySelector('[data-emerge]');
   const peekInfo = JSON.parse(document.querySelector('[data-peek-data]')?.textContent || '{}');
-  initMosaic({ hover: !emergeLayer }).then((m) => m && emergeLayer && initEmerge(m, peekInfo));
+  initMosaic({ hover: !emergeLayer, dust: HERO_PARTICLES }).then((m) => m && emergeLayer && initEmerge(m, peekInfo));
 
   // clicking a thumbnail in the portrait opens a short preview of that project
   const peek = document.querySelector<HTMLElement>('[data-peek]');
@@ -331,7 +354,7 @@ const year = new Date().getFullYear();
     });
   }
 
-  // the small "01 — 03" progress rail on the right edge
+  // the small "01 — 04" progress rail on the right edge
   const rail = document.querySelector<HTMLElement>('[data-rail-ui]');
   if (rail) {
     const fill = rail.querySelector('[data-rail-fill]');
@@ -595,13 +618,26 @@ const year = new Date().getFullYear();
     display: block;
     will-change: transform;
   }
+  /* three columns with equal outer tracks, so the place and time sit in the middle of the screen */
   .hero__base {
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: baseline;
     gap: 1rem;
     padding-block: clamp(0.9rem, 1.8vw, 1.6rem);
     color: var(--fg-2);
     font-variant-numeric: tabular-nums;
+  }
+  .hero__base > span:first-child {
+    grid-column: 1;
+  }
+  .hero__where {
+    grid-column: 2;
+    white-space: nowrap;
+  }
+  .hero__base > span:last-child {
+    grid-column: 3;
+    justify-self: end;
   }
 
   .about--roomy {

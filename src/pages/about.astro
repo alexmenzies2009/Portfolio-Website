@@ -1,7 +1,7 @@
 ---
 import { Image } from 'astro:assets';
 import Base from '../layouts/Base.astro';
-import PageHero from '../components/PageHero.astro';
+import PageHead from '../components/PageHead.astro';
 import Services from '../components/Services.astro';
 import ContactCta from '../components/ContactCta.astro';
 import Arrow from '../components/Arrow.astro';
@@ -25,18 +25,42 @@ const cv = [
 ---
 
 <Base title="About" description={site.intro} image={about.portrait}>
-  <PageHero eyebrow={site.role} lines={[first, rest.join(' ')]} tint={tintFor('/about/')}>
-    {/* on wide screens the portrait sits at the end of the first name, as tall as the line */}
+  <PageHead
+    title={[first, rest.join(' ')]}
+    facts={[
+      { label: 'Currently', value: `${about.experience[0].role}, ${about.experience[0].name}` },
+      { label: 'Based in', value: site.locationShort },
+      { label: 'Local time', clock: true },
+      ...(site.available ? [{ label: 'Status', value: 'Available for work', pulse: true }] : []),
+    ]}
+    tint={tintFor('/about/')}
+    stack
+  >
+    {/* Wide screens: the name on two lines with the portrait beside it, and the two quotes beside
+        that, one up by "Alex", one down by "Menzies". Elsewhere the portrait and the quotes stand
+        in the section below (.face), as before. */}
     <span slot="aside" class="mini">
-      <span class="mini__photo frame" data-reveal="clip" data-delay="0.7" data-tilt data-accent="#19d3e0">
-        <Image src={about.portrait} alt={`Portrait of ${site.name}`} widths={[320, 480, 720]} sizes="18rem" quality={80} loading="eager" />
+      <span class="mini__photo frame" data-reveal="clip" data-delay="0.6" data-tilt data-accent="#19d3e0">
+        <Image src={about.portrait} alt="" widths={[320, 480, 640]} sizes="16rem" quality={80} loading="eager" />
       </span>
     </span>
-  </PageHero>
+    <div slot="side" class="aq">
+      {
+        about.quotes.slice(0, 2).map((q, i) => (
+          <figure class:list={['aq__q', i === 0 ? 'aq__q--a' : 'aq__q--b']}>
+            <figcaption class="aq__n mono" data-reveal data-delay={(0.75 + i * 0.15).toFixed(2)}>
+              <span class="aq__rule" />
+              <span>({String(i + 1).padStart(2, '0')})</span>
+            </figcaption>
+            <blockquote data-split data-delay={(0.8 + i * 0.15).toFixed(2)}>“{q}”</blockquote>
+          </figure>
+        ))
+      }
+    </div>
+  </PageHead>
 
   <section class="face wrap grid">
     <blockquote class="face__quote face__quote--a" data-split data-delay="0.6">“{about.quotes[0]}”</blockquote>
-    {/* narrower or taller screens: the portrait sits here instead, at a modest size */}
     <div class="face__photo frame" data-reveal="clip" data-delay="0.35" data-tilt>
       <Image src={about.portrait} alt="" widths={[360, 560, 800]} sizes="(min-width: 640px) 22rem, 64vw" quality={80} loading="lazy" />
     </div>
@@ -141,28 +165,12 @@ const cv = [
   <ContactCta />
 </Base>
 
-<script>
-  // the portrait follows straight after the first name (whose size depends on the screen)
-  const line = document.querySelector<HTMLElement>('.phero__line');
-  const text = line?.querySelector<HTMLElement>('[data-fit-text]');
-  const aside = line?.querySelector<HTMLElement>('.phero__aside');
-  if (line && text && aside) {
-    const place = () => {
-      aside.style.left = `${text.offsetWidth + text.offsetHeight * 0.14}px`;
-      aside.style.right = 'auto';
-    };
-    place();
-    new ResizeObserver(place).observe(text);
-  }
-</script>
-
 <style>
   /* ---------- portrait + quotes ---------- */
-  /* the portrait next to the name: only where the first line leaves room for it */
+  /* the portrait beside the name: only on wide screens, where there is room for it */
   .mini {
     display: none;
-    height: 100%;
-    padding-block: 0.04em;
+    flex: none;
     rotate: 4deg;
   }
   .mini__photo {
@@ -179,6 +187,46 @@ const cv = [
     row-gap: 2rem;
     padding-top: clamp(2rem, 5vw, 5rem);
   }
+
+  /* the quotes beside the name (wide screens): one at the top, one at the bottom right, each with
+     a numbered label whose short rule points back toward the portrait */
+  .aq {
+    height: 100%;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+  }
+  .aq__q {
+    display: grid;
+    gap: 0.9rem;
+    max-width: 21ch;
+  }
+  .aq__q--b {
+    grid-row: 3;
+    justify-self: end;
+    justify-items: end;
+    text-align: right;
+  }
+  .aq__n {
+    display: flex;
+    align-items: center;
+    gap: 0.8em;
+    color: var(--tint);
+  }
+  .aq__q--b .aq__n {
+    flex-direction: row-reverse;
+  }
+  .aq__rule {
+    width: clamp(1.5rem, 3vw, 3rem);
+    height: 1px;
+    background: var(--line-2);
+  }
+  .aq blockquote {
+    font-size: clamp(1.1rem, 0.7rem + 0.85vw, 1.65rem);
+    font-weight: 500;
+    line-height: 1.16;
+    letter-spacing: -0.022em;
+    text-wrap: balance;
+  }
   .face__photo {
     grid-column: 5 / span 4;
     grid-row: 1 / span 2;
@@ -187,17 +235,14 @@ const cv = [
     aspect-ratio: 4 / 5;
   }
   @media (min-width: 900px) and (min-aspect-ratio: 5 / 4) {
+    /* as tall as both lines of the name, standing a little past them */
     .mini {
       display: block;
+      height: 2.3em;
+      margin: -0.12em 0;
     }
-    .face__photo {
+    .face {
       display: none;
-    }
-    .face .face__quote--a {
-      grid-column: 1 / span 5;
-    }
-    .face .face__quote--b {
-      grid-column: 8 / -1;
     }
   }
   .face__quote {

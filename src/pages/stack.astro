@@ -1,9 +1,9 @@
 ---
 import Base from '../layouts/Base.astro';
-import PageHero from '../components/PageHero.astro';
+import PageHead from '../components/PageHead.astro';
 import Arrow from '../components/Arrow.astro';
 import ContactCta from '../components/ContactCta.astro';
-import { stack, tintFor } from '../data/site';
+import { site, stack, tintFor } from '../data/site';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 // each tool's icon, inlined: monochrome (src/assets/stack) and its real colours for the hover (stack/color)
@@ -16,7 +16,18 @@ const rest = (cols: number) => cols - (stack.length % cols) || cols;
 ---
 
 <Base title="Stack" description="The tools Alex Menzies uses every day — from Illustrator and Photoshop to After Effects and Notion.">
-  <PageHero eyebrow="Tools I use everyday" lines={['Tech', 'Stack']} count={stack.length} tint={tintFor('/stack/')} />
+  <PageHead
+    title={['Tech', 'stack']}
+    count={stack.length}
+    intro="The tools I use every day — from Illustrator and Photoshop to After Effects and Notion."
+    slides={stack.map((t) => ({ label: t.name, icon: iconColour(t.icon) || icon(t.icon), href: t.href || undefined, external: !!t.href, accent: t.brand || undefined }))}
+    facts={[
+      { label: 'Tools', value: String(stack.length) },
+      { label: 'Main kit', value: 'Adobe CC' },
+      { label: site.locationShort, clock: true },
+    ]}
+    tint={tintFor('/stack/')}
+  />
 
   <section class="st wrap" aria-label="Tools">
     <ul class="st__grid">

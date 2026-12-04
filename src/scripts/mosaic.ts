@@ -177,8 +177,9 @@ export type Mosaic = {
 export async function initMosaic({
   hover = true,
   portrait: withPortrait = true,
+  dust = true,
   canvas = document.querySelector<HTMLCanvasElement>('canvas[data-mosaic]'),
-}: { hover?: boolean; portrait?: boolean; canvas?: HTMLCanvasElement | null } = {}): Promise<Mosaic | null> {
+}: { hover?: boolean; portrait?: boolean; dust?: boolean; canvas?: HTMLCanvasElement | null } = {}): Promise<Mosaic | null> {
   if (!canvas) return null;
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: false });
   if (!gl) return null;
@@ -211,7 +212,7 @@ export async function initMosaic({
   const n = withPortrait ? map.points.length / 3 : 0;
   if (!withPortrait) hover = false;
   // the drifting particles around the portrait: a phone's small screen gets far fewer
-  const DUST = innerWidth < 700 ? 450 : 1600;
+  const DUST = !dust ? 0 : innerWidth < 700 ? 450 : 1600;
   const STRIDE = 7;
   const data = new Float32Array((n + DUST) * STRIDE);
   const half = Math.max(map.cols, map.rows) / 2;
