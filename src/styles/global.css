@@ -11,6 +11,12 @@
   inherits: true;
   initial-value: #edeae4;
 }
+/* the background glow's own copy of the accent: it fades, the accent itself switches at once */
+@property --glow {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: #edeae4;
+}
 
 :root {
   color-scheme: dark;
@@ -63,17 +69,10 @@
   --ease-io: cubic-bezier(0.7, 0, 0.2, 1);
 }
 
-html {
-  transition: --accent 0.8s var(--ease-out);
-}
-/* touch screens: the colour switches at once. A fading --accent restyles the whole page on every
-   frame of the fade, and on a phone that happens mid-scroll (the colour follows what passes the
-   middle of the screen), which made scrolling stutter. */
-@media not ((hover: hover) and (pointer: fine)) {
-  html {
-    transition: none;
-  }
-}
+/* --accent switches at once (no transition on html): a fading --accent restyled the whole page on
+   every frame of the fade (about 11ms a frame here, more than a 120Hz frame lasts), and it changes
+   mid-scroll, as work passes under the pointer or the middle of the screen, so scrolling stalled.
+   Only the background glow fades, through its own --glow (one element). */
 
 /* ---------- reset ---------- */
 *,
@@ -195,10 +194,13 @@ body::after {
   z-index: -1;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 1s var(--ease-out);
+  --glow: var(--accent);
+  transition:
+    opacity 1s var(--ease-out),
+    --glow 0.8s var(--ease-out);
   background:
-    radial-gradient(75vw 60vh at 88% -8%, color-mix(in oklab, var(--accent) 24%, transparent), transparent 70%),
-    radial-gradient(65vw 55vh at 6% 108%, color-mix(in oklab, var(--accent) 17%, transparent), transparent 70%);
+    radial-gradient(75vw 60vh at 88% -8%, color-mix(in oklab, var(--glow) 24%, transparent), transparent 70%),
+    radial-gradient(65vw 55vh at 6% 108%, color-mix(in oklab, var(--glow) 17%, transparent), transparent 70%);
 }
 html.has-glow .ambient,
 html[data-glow] .ambient {
@@ -788,12 +790,15 @@ html.has-cursor :is(input, textarea, select, [contenteditable='true']) {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* transitions at 0s, not 0.01ms: a 0.01ms one still starts for every property (the default
+     transition-property is all), so a size read just after a change got the old value and the
+     fitted words (the wordmark, data-fit) came out at less than half their size */
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
     scroll-behavior: auto !important;
   }
 }
@@ -1233,8 +1238,8 @@ html[data-theme='light'] body::after {
 }
 html[data-theme='light'] .ambient {
   background:
-    radial-gradient(75vw 60vh at 88% -8%, color-mix(in oklab, var(--accent) 34%, transparent), transparent 70%),
-    radial-gradient(65vw 55vh at 6% 108%, color-mix(in oklab, var(--accent) 26%, transparent), transparent 70%);
+    radial-gradient(75vw 60vh at 88% -8%, color-mix(in oklab, var(--glow) 34%, transparent), transparent 70%),
+    radial-gradient(65vw 55vh at 6% 108%, color-mix(in oklab, var(--glow) 26%, transparent), transparent 70%);
 }
 html[data-theme='light'] .card:hover .card__num,
 html[data-theme='light'] .nx:hover .nx__title {

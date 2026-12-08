@@ -4,7 +4,7 @@
 // another project steps out somewhere else. Clicking a card opens the same preview as before
 // (the 'mosaic:pick' event handled in Home.astro). A card waits while it is hovered or
 // focused, and they all wait while the preview is open.
-import { gsap, reduced, finePointer } from './motion';
+import { gsap, reduced, finePointer, lenis } from './motion';
 import type { Mosaic } from './mosaic';
 
 type Info = { title: string; meta: string; thumb: string };
@@ -29,7 +29,7 @@ export function initEmerge(mosaic: Mosaic, info: Record<string, Info>) {
   if (!layer || !hero) return;
   const peek = hero.querySelector<HTMLElement>('[data-peek]');
   // text the cards must not cover
-  const obstacles = [...hero.querySelectorAll<HTMLElement>('.hero__avail, .hero__intro, .hero__kicker, .wordmark, .hero__base')];
+  const obstacles = [...hero.querySelectorAll<HTMLElement>('.hero__avail, .hero__intro, .hero__kicker, .wordmark, .hero__base, .cover__role, .cover__count')];
 
   const cards: Card[] = [];
   const free = Array.from({ length: SLOTS }, (_, i) => i);
@@ -38,12 +38,13 @@ export function initEmerge(mosaic: Mosaic, info: Record<string, Info>) {
   const narrow = () => hero.clientWidth < 700;
   // at most this many cards out at once (a phone gets crowded quickly)
   const most = () => (narrow() ? 2 : 4);
-  // the open band between the site header and the wordmark, in px from the hero's top
+  // the open band between the site header and the wordmark, in px from the hero's top (on the cover
+  // hero: down to the name and subtitle)
   const band = () => {
     const box = hero.getBoundingClientRect();
-    const top = (document.querySelector('.hdr')?.getBoundingClientRect().bottom ?? box.top) - box.top;
-    const word = hero.querySelector('.hero__word')?.getBoundingClientRect().top ?? box.bottom;
-    return { top, bottom: word - box.top };
+    const top = document.querySelector('.hdr')?.getBoundingClientRect().bottom ?? box.top;
+    const word = hero.querySelector('.hero__word, .cover__foot')?.getBoundingClientRect().top ?? box.bottom;
+    return { top: top - box.top, bottom: word - box.top };
   };
   // computer: as big as fits two above each other beside the figure (short laptop screens get smaller cards)
   const cardWidth = () => {
@@ -61,9 +62,10 @@ export function initEmerge(mosaic: Mosaic, info: Record<string, Info>) {
   // text areas, in px from the hero's top left, grown by a margin
   const blockedAreas = (pad: number) => {
     const box = hero.getBoundingClientRect();
-    return obstacles.map((el) => {
+    // (what is not shown at this size, such as the cover's masthead on a computer screen, has no box)
+    return obstacles.flatMap((el) => {
       const r = el.getBoundingClientRect();
-      return { l: r.left - box.left - pad, t: r.top - box.top - pad, r: r.right - box.left + pad, b: r.bottom - box.top + pad };
+      return r.width ? [{ l: r.left - box.left - pad, t: r.top - box.top - pad, r: r.right - box.left + pad, b: r.bottom - box.top + pad }] : [];
     });
   };
 
@@ -91,6 +93,37 @@ export function initEmerge(mosaic: Mosaic, info: Record<string, Info>) {
     const count = cells.length / 2;
     const b = mosaic.bounds();
     const mid = (b.left + b.right) / 2;
+    // The tiles sorted into a coarse grid, so a candidate only measures the tiles around it
+    // (measuring all of them for each candidate took 30ms and more, a visible stall every 8s).
+    // Tiles outside the hero (a turned head, the cover's figure running off the sides) go in the
+    // edge squares, which every search reaching past the edge takes in.
+    const S = 32;
+    const gx = Math.ceil(W / S) + 1, gy = Math.ceil(H / S) + 1;
+    const square = (x: number, y: number) => Math.min(gx - 1, Math.max(0, Math.floor(x / S))) + Math.min(gy - 1, Math.max(0, Math.floor(y / S))) * gx;
+    const first = new Int32Array(gx * gy + 1);
+    for (let i = 0; i < count; i++) first[square(cells[i * 2], cells[i * 2 + 1]) + 1]++;
+    for (let s = 0; s < gx * gy; s++) first[s + 1] += first[s];
+    const next = first.slice(0, gx * gy);
+    const items = new Int32Array(count);
+    for (let i = 0; i < count; i++) items[next[square(cells[i * 2], cells[i * 2 + 1])]++] = i * 2;
+    // is any tile closer than r to the box at (x, y)?
+    const within = (x: number, y: number, r: number) => {
+      const x0 = Math.min(gx - 1, Math.max(0, Math.floor((x - r) / S))), x1 = Math.min(gx - 1, Math.max(0, Math.floor((x + w + r) / S)));
+      const y0 = Math.min(gy - 1, Math.max(0, Math.floor((y - r) / S))), y1 = Math.min(gy - 1, Math.max(0, Math.floor((y + h + r) / S)));
+      const r2 = r * r;
+      for (let sy = y0; sy <= y1; sy++) {
+        for (let sx = x0; sx <= x1; sx++) {
+          const s = sx + sy * gx;
+          for (let m = first[s]; m < first[s + 1]; m++) {
+            const j = items[m];
+            const ex = Math.max(x - cells[j], 0, cells[j] - x - w);
+            const ey = Math.max(y - cells[j + 1], 0, cells[j + 1] - y - h);
+            if (ex * ex + ey * ey < r2) return true;
+          }
+        }
+      }
+      return false;
+    };
     const found: Spot[] = [];
     for (let k = 0; k < 2500 && found.length < 300; k++) {
       const i = Math.floor(Math.random() * count) * 2;
@@ -103,13 +136,8 @@ export function initEmerge(mosaic: Mosaic, info: Record<string, Info>) {
       const y = cells[i + 1] + dy * reach - h / 2;
       if (x < pad || x + w > W - pad || y < top || y + h > H - pad) continue;
       if (blocked.some((o) => x < o.r && x + w > o.l && y < o.b && y + h > o.t)) continue;
-      let gap = 1e4;
-      for (let j = 0; j < cells.length && gap >= clear; j += 2) {
-        const ex = Math.max(x - cells[j], 0, cells[j] - x - w);
-        const ey = Math.max(y - cells[j + 1], 0, cells[j + 1] - y - h);
-        gap = Math.min(gap, Math.hypot(ex, ey));
-      }
-      if (gap >= clear && gap <= close) found.push({ x, y });
+      // at least `clear` from the nearest tile, and no further than `close`
+      if (!within(x, y, clear) && within(x, y, close)) found.push({ x, y });
     }
     pool = found;
     poolKey = key;
@@ -316,8 +344,10 @@ export function initEmerge(mosaic: Mosaic, info: Record<string, Info>) {
   // ---- keep a few out at a time, stepping out one after another
   const pump = async () => {
     const { in: built, out } = mosaic.progress();
-    // cards on their way back still count, so there are never more than four on screen
-    const atTop = out < 0.05 && hero.getBoundingClientRect().top > -40;
+    // cards on their way back still count, so there are never more than four on screen. (The
+    // hero is the top of the page: the scroller's position says whether it is in place, where
+    // measuring the hero here, inside the animation frame, would force a layout.)
+    const atTop = out < 0.05 && (lenis ? lenis.scroll : scrollY) < 40;
     if (!spawning && built > 0.97 && atTop && !paused() && cards.length < most()) {
       spawning = true;
       await emerge();

@@ -151,13 +151,18 @@ export function initReveals(root: ParentNode = document) {
     after: HTMLElement[];
     inner: HTMLElement | null;
     zoom: boolean;
+    /** already on screen when the page starts: plays straight away, not when scrolled to */
+    near: boolean;
   };
   const jobs: Job[] = [];
   const fresh = [...root.querySelectorAll<HTMLElement>('[data-reveal]')].filter((el) => !el.dataset.revealDone);
   fresh.forEach((el) => {
     if (seen(el)) return;
     const kind = el.dataset.reveal === 'clip' ? 'clip' : el.dataset.reveal === 'grow' ? 'grow' : 'up';
-    const job: Job = { el, kind, delay: num(el.dataset.delay, 0), radius: 0, color: '', shift: 0, after: [], inner: null, zoom: false };
+    // (something at the very bottom of the first screen, like the hero's last row, sits below the
+    // scroll start and would otherwise wait for a scroll before it showed)
+    const near = el.getBoundingClientRect().top < innerHeight;
+    const job: Job = { el, kind, delay: num(el.dataset.delay, 0), radius: 0, color: '', shift: 0, after: [], inner: null, zoom: false, near };
     if (kind === 'clip') {
       job.color = revealColor(el);
       job.radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
@@ -205,7 +210,7 @@ export function initReveals(root: ParentNode = document) {
   const later = { immediateRender: false };
   jobs.forEach((j) => {
     const { el, delay, inner, zoom, after, shift } = j;
-    const st = { trigger: el, start: 'top 92%', once: true };
+    const st = j.near ? undefined : { trigger: el, start: 'top 92%', once: true };
     const from = clipFrom(j);
     if (j.kind === 'clip') {
       // Media frames: a small rounded block of colour in the middle of the frame opens out to
@@ -266,14 +271,8 @@ export function initReveals(root: ParentNode = document) {
   });
 
   // --- kinetic type: scroll stretches the letterforms
-  root.querySelectorAll<HTMLElement>('[data-kinetic]').forEach((el) => {
-    const [from, to] = (el.dataset.kinetic || '75,125').split(',').map(Number);
-    gsap.fromTo(
-      el,
-      { '--wdth': from },
-      { '--wdth': to, ease: 'none', scrollTrigger: { trigger: el, start: 'top 100%', end: 'top 30%', scrub: 0.5 } },
-    );
-  });
+  const kinetic = [...root.querySelectorAll<HTMLElement>('[data-kinetic]')];
+  if (kinetic.length) initKinetic(kinetic);
 
   // --- paragraph that lights up word by word
   root.querySelectorAll<HTMLElement>('[data-scrub-words]').forEach((el) => {
@@ -283,6 +282,108 @@ export function initReveals(root: ParentNode = document) {
       { opacity: 0.16 },
       { opacity: 1, ease: 'none', stagger: 0.5, scrollTrigger: { trigger: el, start: 'top 82%', end: 'bottom 45%', scrub: 0.4 } },
     );
+  });
+}
+
+/* Kinetic type (data-kinetic="from,to" on a line): scrolling it into place moves the font's width
+   axis from one value to the other. The axis moves in whole steps: every new value is a new font
+   instance to build and a line to shape and lay out again (scrubbed freely that cost about 75ms of
+   layout a second while the Services lines scrolled by, on top of building the fonts). Between two
+   steps each part of the line (the line itself, or with [data-kinetic-parts] its children: a
+   Services word and its picture window, whose width follows the same value) is stretched from its
+   left edge by what it would have gained, and slid along by what the parts before it gained, less
+   half of what the whole line gained (the lines are centred). So only transforms change between
+   two steps, and the type still moves smoothly with the scroll. A part marked
+   [data-kinetic-hold] (the window) undoes the stretch on what is inside it, so its picture keeps
+   its shape; a part that is shut at a step (no width to stretch) moves the step one towards the
+   scroll value instead. The parts' widths come from measuring them at three values of the axis once
+   the page is idle, and again after a resize; until then the steps show as they are. */
+function initKinetic(els: HTMLElement[]) {
+  type K = {
+    el: HTMLElement;
+    parts: HTMLElement[];
+    held: (HTMLElement | null)[];
+    v: number;
+    shown: number;
+    at: number[];
+    w: number[][] | null;
+  };
+  // a part's width at a value of the axis: straight between the measured ones
+  const widthAt = (k: K, i: number, v: number) => {
+    const w = k.w![i];
+    const j = v <= k.at[1] ? 0 : 1;
+    const a = k.at[j], b = k.at[j + 1];
+    return b === a ? w[j] : w[j] + ((w[j + 1] - w[j]) * (v - a)) / (b - a);
+  };
+  const place = (k: K) => {
+    let s = Math.round(k.v);
+    if (k.w && s !== k.v && k.parts.some((_, i) => widthAt(k, i, s) < 0.5 && widthAt(k, i, k.v) >= 0.5)) s += Math.sign(k.v - s);
+    if (s !== k.shown) {
+      k.shown = s;
+      k.el.style.setProperty('--wdth', String(s));
+    }
+    if (!k.w) return;
+    const gains = k.parts.map((_, i) => widthAt(k, i, k.v) - widthAt(k, i, s));
+    let x = -gains.reduce((a, b) => a + b, 0) / 2;
+    k.parts.forEach((part, i) => {
+      const drawn = widthAt(k, i, s);
+      const sx = drawn > 0.5 ? 1 + gains[i] / drawn : 1;
+      part.style.transform = `translateX(${x.toFixed(2)}px) scaleX(${sx.toFixed(5)})`;
+      const held = k.held[i];
+      if (held) held.style.transform = `scaleX(${(1 / sx).toFixed(5)})`;
+      x += gains[i];
+    });
+  };
+  const all: K[] = els.map((el) => {
+    const [from, to] = (el.dataset.kinetic || '75,125').split(',').map(Number);
+    const parts = el.hasAttribute('data-kinetic-parts') ? ([...el.children] as HTMLElement[]) : [el];
+    const k: K = {
+      el,
+      parts,
+      held: parts.map((part) => (part.hasAttribute('data-kinetic-hold') ? (part.firstElementChild as HTMLElement | null) : null)),
+      v: from,
+      shown: Math.round(from),
+      at: [Math.min(from, to), Math.round((from + to) / 2), Math.max(from, to)],
+      w: null,
+    };
+    el.style.setProperty('--wdth', String(k.shown));
+    const value = { v: from };
+    gsap.fromTo(
+      value,
+      { v: from },
+      {
+        v: to,
+        ease: 'none',
+        scrollTrigger: { trigger: el, start: 'top 100%', end: 'top 30%', scrub: 0.5 },
+        onUpdate: () => {
+          k.v = value.v;
+          place(k);
+        },
+      },
+    );
+    return k;
+  });
+  // all lines at one value, then all read: one layout per value (laid-out widths, so neither the
+  // stretch nor the intro's zoom counts; whole pixels are close enough at these sizes)
+  const measure = () => {
+    const live = all.filter((k) => k.el.offsetWidth > 0);
+    if (!live.length) return;
+    const widths = [0, 1, 2].map((j) => {
+      live.forEach((k) => k.el.style.setProperty('--wdth', String(k.at[j])));
+      return live.map((k) => k.parts.map((part) => part.offsetWidth));
+    });
+    live.forEach((k, i) => {
+      k.w = k.parts.map((_, p) => widths.map((row) => row[i][p]));
+      k.el.style.setProperty('--wdth', String(k.shown));
+      place(k);
+    });
+  };
+  const later = () => ('requestIdleCallback' in window ? requestIdleCallback(measure, { timeout: 2500 }) : setTimeout(measure, 1200));
+  (document.fonts?.ready ?? Promise.resolve()).then(later);
+  let resized = 0;
+  addEventListener('resize', () => {
+    clearTimeout(resized);
+    resized = window.setTimeout(later, 300);
   });
 }
 

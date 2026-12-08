@@ -107,6 +107,9 @@ export function initFields() {
       addEventListener(
         'pointermove',
         (e) => {
+          // (only while it is on screen: measuring it on every move anywhere on the page costs a
+          // style update each time)
+          if (!visible) return;
           const box = canvas.getBoundingClientRect();
           pointer.x = (e.clientX - box.left) / box.width;
           pointer.y = (e.clientY - box.top) / box.height;

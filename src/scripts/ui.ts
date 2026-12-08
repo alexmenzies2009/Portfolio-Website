@@ -98,7 +98,28 @@ export function initAccent() {
     html.classList.toggle('has-glow', !!colour);
   };
   if (finePointer) {
-    document.addEventListener('pointerover', (e) => set(closest(e, '[data-accent]')));
+    // While the page scrolls, the work passes under a resting pointer and the browser reports a
+    // hover for each piece; each change of --accent restyles the whole page, so it waits until
+    // the scrolling stops and then takes whatever is under the pointer.
+    let scrolling = 0;
+    let pending: HTMLElement | null | undefined;
+    addEventListener(
+      'scroll',
+      () => {
+        clearTimeout(scrolling);
+        scrolling = window.setTimeout(() => {
+          scrolling = 0;
+          if (pending !== undefined) set(pending);
+          pending = undefined;
+        }, 160);
+      },
+      { passive: true },
+    );
+    document.addEventListener('pointerover', (e) => {
+      const t = closest(e, '[data-accent]');
+      if (scrolling) pending = t;
+      else set(t);
+    });
     document.addEventListener('focusin', (e) => set(closest(e, '[data-accent]')));
     html.addEventListener('pointerleave', () => set(null));
   } else {

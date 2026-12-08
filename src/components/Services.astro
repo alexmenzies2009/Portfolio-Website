@@ -18,15 +18,15 @@ const { index } = Astro.props;
   <ul class="svc__list">
     {
       services.map((s, i) => (
-        <li class:list={['svc__line display', i % 2 ? 'svc__line--close' : 'svc__line--open']} data-kinetic={i % 2 ? '116,84' : '84,116'}>
+        <li class:list={['svc__line display', i % 2 ? 'svc__line--close' : 'svc__line--open']} data-kinetic={i % 2 ? '116,84' : '84,116'} data-kinetic-parts>
           {i % 2 === 0 && (
-            <span class="svc__win" aria-hidden="true">
+            <span class="svc__win" aria-hidden="true" data-kinetic-hold>
               <Image src={s.image} alt="" width={520} height={260} quality={74} loading="lazy" />
             </span>
           )}
           <span class="svc__word">{s.name}</span>
           {i % 2 === 1 && (
-            <span class="svc__win" aria-hidden="true">
+            <span class="svc__win" aria-hidden="true" data-kinetic-hold>
               <Image src={s.image} alt="" width={520} height={260} quality={74} loading="lazy" />
             </span>
           )}
@@ -59,6 +59,14 @@ const { index } = Astro.props;
   .svc__line:nth-child(even) {
     color: var(--fg-2);
   }
+  /* the word and its window are stretched by a hair between two steps of the width axis, and slid
+     along (motion.ts, initKinetic) */
+  .svc__line > * {
+    transform-origin: 0 50%;
+  }
+  .svc__word {
+    will-change: transform;
+  }
   /* the window's width is tied to the same scroll value that stretches the letters */
   .svc__win {
     --open: calc((var(--wdth, 100) - 84) / 32);
@@ -73,6 +81,7 @@ const { index } = Astro.props;
     --open: calc((116 - var(--wdth, 100)) / 32);
   }
   .svc__win :global(img) {
+    transform-origin: 0 50%;
     width: 1.5em;
     max-width: none;
     height: 100%;

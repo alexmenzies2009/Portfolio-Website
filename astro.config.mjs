@@ -5,7 +5,7 @@ import { rm } from 'node:fs/promises';
 // Test and backup pages are for local use only (npm run dev). They are taken out of the finished
 // build, so no host ever publishes them (this works on Vercel, Netlify or anywhere else).
 // Add any new test page here.
-const LOCAL_ONLY = ['test', 'testv2', 'backup', 'backup-strip', 'classic', 'work-classic', 'bento'];
+const LOCAL_ONLY = ['test', 'testv2', 'liquid', 'backup', 'backup-strip', 'classic', 'work-classic', 'bento'];
 const localOnly = {
   name: 'local-only-pages',
   hooks: {

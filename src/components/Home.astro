@@ -8,6 +8,8 @@ import Services from '../components/Services.astro';
 import ContactCta from '../components/ContactCta.astro';
 import Pill from '../components/Pill.astro';
 import { site, about } from '../data/site';
+// the liquid test shows the person only: the cut-out the portrait's tiles are made from
+import cutout from '../assets/about/portrait-cutout.webp';
 // the serif italic for the type test (/test); its @font-face is only downloaded where it is used
 import '@fontsource-variable/fraunces/full-italic.css';
 import serifUrl from '@fontsource-variable/fraunces/files/fraunces-latin-full-italic.woff2?url';
@@ -21,6 +23,10 @@ interface Props {
   ring?: boolean;
   /** Test v2 (/testv2): a line runs down the whole page from the hero, pausing at each section (src/scripts/thread.ts). */
   thread?: boolean;
+  /** Test (/liquid): a drop of water follows the pointer over the portrait and shows the real photo under the tiles (src/scripts/liquid.ts). */
+  liquid?: boolean;
+  /** Test (/liquid): the hero set as a magazine cover: the name as the masthead behind the head, "[discipline] designer" and the project count (needs `emerge`). */
+  cover?: boolean;
   /** Test (/test): editorial type, a serif italic voice against the grotesk (html.tx, "Editorial type" in global.css). */
   editorial?: boolean;
   /** Page title; leave out for the site's default title. */
@@ -28,8 +34,9 @@ interface Props {
   /** Hide the page from search engines (the kept-for-reference versions). */
   noindex?: boolean;
 }
-const { mosaic: mosaicProp = false, emerge = false, ring = false, thread = false, editorial = false, title, noindex = false } = Astro.props;
+const { mosaic: mosaicProp = false, emerge = false, ring = false, thread = false, liquid = false, cover: coverProp = false, editorial = false, title, noindex = false } = Astro.props;
 const mosaic = mosaicProp || emerge;
+const cover = coverProp && mosaic;
 const work = await getWork();
 const featured = work.filter((p) => p.data.featured);
 // what the preview card shows when a thumbnail in the portrait is clicked
@@ -52,6 +59,16 @@ const peek = mosaic
     )
   : null;
 
+// the liquid test: the real photo under the tiles, the person only (the tiles' own cut-out, so they
+// line up; webp keeps its transparency)
+const photo =
+  mosaic && liquid
+    ? {
+        large: (await getImage({ src: cutout, width: 1200, format: 'webp', quality: 80 })).src,
+        small: (await getImage({ src: cutout, width: 720, format: 'webp', quality: 76 })).src,
+      }
+    : null;
+
 // Projects shown in the moving strip under the hero (file names from src/content/work).
 const stripSlugs = ['astroflame', 'blue2purple', 'the-joker', 'beat-invasion', 'f1', 'hairspace', 'ai', 'the-batman', 'spacecat', 'back-to-school', 'neon-rider', 'noval'];
 const strip = stripSlugs.map((slug) => work.find((p) => p.id === slug)).filter((p) => p !== undefined);
@@ -59,6 +76,8 @@ const strip = stripSlugs.map((slug) => work.find((p) => p.id === slug)).filter((
 const ringProjects = [...featured, ...strip.filter((p) => !featured.includes(p))].slice(0, 10);
 
 const letters = site.role.toUpperCase().split('');
+// the cover's name, bottom left: one word per line
+const nameLines = site.name.toUpperCase().split(' ');
 const pad = (n: number) => String(n).padStart(2, '0');
 const year = new Date().getFullYear();
 // type test: proper apostrophes, and the words that carry the statement set in the serif italic
@@ -72,7 +91,7 @@ const introVoice = ['Graphic designer', 'web design', 'illustration', 'visuals']
 <Base title={title} noindex={noindex} htmlClass={[thread && 'has-thread', editorial && 'tx'].filter(Boolean).join(' ') || undefined}>
   {editorial && <link slot="head" rel="preload" href={serifUrl} as="font" type="font/woff2" crossorigin />}
   <section
-    class:list={['hero', mosaic && 'hero--mosaic', emerge && 'hero--color']}
+    class:list={['hero', mosaic && 'hero--mosaic', emerge && 'hero--color', photo && 'hero--liquid', cover && 'hero--cover']}
     data-wordmark-zone
     data-rotate-scope={emerge ? '' : undefined}
     style={emerge ? `--rotate-color:${site.disciplineAccents[0]}` : undefined}
@@ -81,8 +100,13 @@ const introVoice = ['Graphic designer', 'web design', 'illustration', 'visuals']
     {
       mosaic ? (
         <>
-          <canvas class="mosaic" data-mosaic data-map="/mosaic/map.json" data-atlas="/mosaic/atlas.webp" aria-hidden="true" />
+          <canvas class="mosaic" data-mosaic data-map="/mosaic/map.json" data-atlas="/mosaic/atlas.webp" data-photo={photo?.large} data-photo-small={photo?.small} aria-hidden="true" />
           {emerge ? <div class="emerge" data-emerge /> : <div class="mosaic-tip mono" data-mosaic-tip aria-hidden="true" />}
+          {photo && (
+            <div class="liquid-tip mono" data-liquid-tip aria-hidden="true">
+              <span />
+            </div>
+          )}
           <div class="peek" data-peek role="dialog" aria-label="Project preview" hidden>
             <div class="peek__img frame" data-peek-frame>
               <img data-peek-img alt="" />
@@ -118,29 +142,72 @@ const introVoice = ['Graphic designer', 'web design', 'illustration', 'visuals']
       )
     }
 
-    <div class="hero__top wrap">
-      {
-        site.available && (
-          <p class="hero__avail mono" data-reveal data-delay="0.75">
-            <span class="pulse" aria-hidden="true" />
-            Available for work
-          </p>
-        )
-      }
-      {!ring && <p class="hero__intro" data-split data-delay="0.55">Graphic designer based in Brussels — web design, illustration &amp; visuals.</p>}
-    </div>
+    {
+      cover ? (
+        <>
+          {/* the cover: bottom left the name over what I am, bottom right what is inside (the top
+              is left to the head and the cards that step out of it) */}
+          <div class="cover__foot wrap">
+            <div class="cover__id">
+              <p class="cover__name wordmark" data-wordmark data-wordmark-zone aria-hidden="true">
+                {
+                  nameLines.map((word) => (
+                    <span class="wm__line">
+                      {word.split('').map((ch) => (
+                        <span class="wm__l">
+                          <span class="wm__i">{ch}</span>
+                        </span>
+                      ))}
+                    </span>
+                  ))
+                }
+              </p>
+              {/* "designer" stays; the word before it runs through the disciplines (initRotators, ui.ts) */}
+              <p class="cover__role" data-reveal data-delay="0.85">
+                <span class="sr-only">{site.disciplines.join(', ')} designer</span>
+                <span class="cover__no mono hero__rot" aria-hidden="true"><span data-rotate={JSON.stringify(site.disciplines.map((_, i) => pad(i + 1)))}>01</span></span>
+                <span class="cover__what hero__rot" aria-hidden="true"><span data-rotate={JSON.stringify(site.disciplines)} data-rotate-colors={JSON.stringify(site.disciplineAccents)}>{site.disciplines[0]}</span></span>
+                <span class="cover__designer" aria-hidden="true">{site.role}</span>
+              </p>
+            </div>
+            <a class="cover__count" href="/work/" data-reveal data-delay="0.9" data-cursor="View">
+              <span class="cover__num">{work.length}</span>
+              <span class="cover__label mono">
+                Projects
+                <br />
+                inside <span class="cover__arrow" aria-hidden="true">→</span>
+              </span>
+            </a>
+          </div>
+        </>
+      ) : (
+        <>
+          <div class="hero__top wrap">
+            {
+              site.available && (
+                <p class="hero__avail mono" data-reveal data-delay="0.75">
+                  <span class="pulse" aria-hidden="true" />
+                  Available for work
+                </p>
+              )
+            }
+            {!ring && <p class="hero__intro" data-split data-delay="0.55">Graphic designer based in Brussels — web design, illustration &amp; visuals.</p>}
+          </div>
 
-    <div class="hero__word wrap">
-      <p class="hero__kicker mono" aria-hidden="true" data-reveal data-delay="0.85">
-        {!editorial && '['}<span class="hero__rot"><span data-rotate={JSON.stringify(site.disciplines)} data-rotate-colors={emerge ? JSON.stringify(site.disciplineAccents) : undefined}>{site.disciplines[0]}</span></span>{!editorial && ']'}
-      </p>
-      <p class="wordmark" data-wordmark aria-hidden="true">
-        {letters.map((ch) => <span class="wm__l"><span class="wm__i">{ch}</span></span>)}
-      </p>
-    </div>
+          <div class="hero__word wrap">
+            <p class="hero__kicker mono" aria-hidden="true" data-reveal data-delay="0.85">
+              {!editorial && '['}<span class="hero__rot"><span data-rotate={JSON.stringify(site.disciplines)} data-rotate-colors={emerge ? JSON.stringify(site.disciplineAccents) : undefined}>{site.disciplines[0]}</span></span>{!editorial && ']'}
+            </p>
+            <p class="wordmark" data-wordmark aria-hidden="true">
+              {letters.map((ch) => <span class="wm__l"><span class="wm__i">{ch}</span></span>)}
+            </p>
+          </div>
+        </>
+      )
+    }
 
     <div class="hero__base wrap mono" data-reveal data-delay="0.95">
-      <span>{site.name} — Portfolio ©{year}</span>
+      <span>{cover ? `Portfolio ©${year}` : `${site.name} — Portfolio ©${year}`}</span>
       <span class="hero__where">{site.locationShort} — <span data-clock="short">--:--</span></span>
       <span>Scroll ↓</span>
     </div>
@@ -268,7 +335,7 @@ const introVoice = ['Graphic designer', 'web design', 'illustration', 'visuals']
 
   const emergeLayer = document.querySelector('[data-emerge]');
   const peekInfo = JSON.parse(document.querySelector('[data-peek-data]')?.textContent || '{}');
-  initMosaic({ hover: !emergeLayer, dust: HERO_PARTICLES }).then((m) => m && emergeLayer && initEmerge(m, peekInfo));
+  initMosaic({ hover: !emergeLayer, dust: HERO_PARTICLES, cover: !!document.querySelector('.hero--cover') }).then((m) => m && emergeLayer && initEmerge(m, peekInfo));
 
   // clicking a thumbnail in the portrait opens a short preview of that project
   const peek = document.querySelector<HTMLElement>('[data-peek]');
@@ -379,13 +446,45 @@ const introVoice = ['Graphic designer', 'web design', 'illustration', 'visuals']
     min-height: 86svh;
     padding-top: calc(var(--header-h) + clamp(0.5rem, 2vh, 2rem));
   }
-  .hero > :not(.hero__trail):not(canvas):not(.mosaic-tip):not(.emerge):not(.peek):not(script) {
+  .hero > :not(.hero__trail):not(canvas):not(.mosaic-tip):not(.liquid-tip):not(.emerge):not(.peek):not(script) {
     position: relative;
     z-index: 1;
   }
   /* test version: the portrait canvas fills the hero and the page is a full screen tall */
   .hero--mosaic {
     min-height: 100svh;
+  }
+  /* the liquid test: holding the mouse button swells the drop, so a press must not select the words */
+  .hero--liquid {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  /* the label beside the drop ("Hold to reveal"): liquid.ts moves the outer box every frame while it
+     shows, the inner one fades and grows in */
+  .liquid-tip {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 3;
+    pointer-events: none;
+  }
+  .liquid-tip > span {
+    display: block;
+    padding: 0.6em 0.95em;
+    border-radius: 999px;
+    background: var(--fg);
+    color: var(--ink);
+    white-space: nowrap;
+    opacity: 0;
+    scale: 0.92;
+    transform-origin: 0 0;
+    transition:
+      opacity 0.2s var(--ease-out),
+      scale 0.2s var(--ease-out);
+  }
+  .liquid-tip.is-on > span {
+    opacity: 1;
+    scale: 1;
   }
   .mosaic {
     position: absolute;
@@ -608,11 +707,18 @@ const introVoice = ['Graphic designer', 'web design', 'illustration', 'visuals']
     text-transform: uppercase;
     user-select: none;
   }
+  /* wordmark.ts stretches a letter by a hair between two steps of its width axis and slides the
+     ones after it along (a transform from its left edge, every frame) */
   .wm__l {
     display: block;
     overflow-x: visible;
     overflow-y: clip;
     padding-block: 0.03em;
+    transform-origin: 0 50%;
+    will-change: transform;
+  }
+  .wm__line {
+    display: flex;
   }
   .wm__i {
     display: block;
@@ -638,6 +744,120 @@ const introVoice = ['Graphic designer', 'web design', 'illustration', 'visuals']
   .hero__base > span:last-child {
     grid-column: 3;
     justify-self: end;
+  }
+
+  /* ---------- the cover hero (/liquid): the hero set like a magazine cover ---------- */
+  .hero--cover {
+    /* the first row is the visually hidden h1 (the rule above keeps it in the flow) */
+    grid-template-rows: auto 1fr auto;
+  }
+  /* the figure fades into the page at the bottom of the cover, under the subtitle (above the
+     canvas, below the text) */
+  .hero--cover::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 22%;
+    background: linear-gradient(to bottom, transparent, var(--bg) 92%);
+    pointer-events: none;
+  }
+  /* Bottom left the name, one word per line, over what I am; bottom right the count. (A masthead
+     across the top looked wrong on a computer and took the room the cards step out into.) The two
+     share one cell, so on a phone the name may reach over the count's side: it stands above it. */
+  .cover__foot {
+    align-self: end;
+    display: grid;
+    align-items: end;
+    padding-bottom: clamp(0.8rem, 4.5vh, 3.2rem);
+  }
+  .cover__id,
+  .cover__count {
+    grid-area: 1 / 1;
+  }
+  .cover__count {
+    justify-self: end;
+  }
+  .cover__name {
+    display: block;
+    grid-column: 2;
+    width: clamp(11rem, 26vw, 30rem);
+    margin: 0 0 0.16em;
+    font-size: 5.6vw; /* about what wordmark.ts fits it to */
+  }
+  /* the name and what I am share two columns: the number hangs in the first, the words (name
+     included) line up in the second */
+  .cover__id {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: start;
+    column-gap: 0.45em;
+    font-size: clamp(1.9rem, 0.9rem + 2.9vw, 4.4rem);
+  }
+  /* what I am: the discipline (wide, in its colour, with its number) runs through the four every
+     2.4s (initRotators, ui.ts); "designer" under it stays (condensed) */
+  .cover__role {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+    margin: 0;
+    font-weight: 800;
+    line-height: 0.9;
+    letter-spacing: -0.03em;
+    text-transform: uppercase;
+  }
+  .cover__no {
+    grid-row: 1;
+    padding-top: 0.3em;
+    font-size: max(0.62rem, 0.2em);
+    font-weight: 500;
+    letter-spacing: 0;
+  }
+  .cover__what {
+    grid-column: 2;
+    font-stretch: 125%;
+  }
+  .cover__designer {
+    grid-column: 2;
+    font-stretch: 75%;
+  }
+  /* what is inside: the project count, the cover's one link */
+  .cover__count {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.7rem;
+    color: var(--fg);
+    text-decoration: none;
+  }
+  .cover__num {
+    font-size: clamp(3.4rem, 1.6rem + 5.4vw, 8rem);
+    font-weight: 800;
+    font-stretch: 75%;
+    line-height: 0.74;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+  }
+  .cover__label {
+    color: var(--fg-2);
+    line-height: 1.35;
+    transition: color 0.25s var(--ease-out);
+  }
+  .cover__arrow {
+    display: inline-block;
+    transition: transform 0.25s var(--ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .cover__count:hover .cover__label {
+      color: var(--fg);
+    }
+    .cover__count:hover .cover__arrow {
+      transform: translateX(0.35em);
+    }
+  }
+  .cover__count:focus-visible {
+    outline: 1px solid var(--fg);
+    outline-offset: 6px;
   }
 
   .about--roomy {
@@ -909,10 +1129,16 @@ const introVoice = ['Graphic designer', 'web design', 'illustration', 'visuals']
       width: 100%;
     }
   }
+  @media (prefers-reduced-motion: reduce) {
+    .liquid-tip > span {
+      scale: 1;
+    }
+  }
   @media (max-width: 640px) {
+    /* a full screen, with the browser's bars showing (svh), so nothing below peeks in at first */
     .hero,
     .hero--mosaic {
-      min-height: 92svh;
+      min-height: 100svh;
     }
     .hero__top {
       flex-direction: column-reverse;
@@ -925,6 +1151,21 @@ const introVoice = ['Graphic designer', 'web design', 'illustration', 'visuals']
     }
     .hero__base > span:first-child {
       display: none;
+    }
+    /* the figure runs down behind the subtitle and the count: a longer fade, so they sit on it */
+    .hero--cover::after {
+      height: 42%;
+      background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--bg) 70%, transparent) 48%, var(--bg) 90%);
+    }
+    .cover__name {
+      width: 54vw;
+      font-size: 11.5vw;
+    }
+    .cover__id {
+      font-size: 1.6rem;
+    }
+    .cover__num {
+      font-size: 3.2rem;
     }
     .emerge :global(.emerge__card) {
       gap: 0.35rem;

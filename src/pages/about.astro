@@ -59,12 +59,21 @@ const cv = [
     </div>
   </PageHead>
 
-  <section class="face wrap grid">
-    <blockquote class="face__quote face__quote--a" data-split data-delay="0.6">“{about.quotes[0]}”</blockquote>
+  {/* Below the wide layout: the portrait with the quotes, numbered like the ones beside the name.
+      On phones the portrait is a full-width picture with the first quote set in its lower edge. */}
+  <section class="face wrap grid" style={`--tint: ${tintFor('/about/')}`}>
+    <figure class="face__quote face__quote--a">
+      <figcaption class="face__n mono" data-reveal data-delay="0.55"><span class="face__rule"></span><span>(01)</span></figcaption>
+      <blockquote data-split data-delay="0.6">“{about.quotes[0]}”</blockquote>
+    </figure>
     <div class="face__photo frame" data-reveal="clip" data-delay="0.35" data-tilt>
-      <Image src={about.portrait} alt="" widths={[360, 560, 800]} sizes="(min-width: 640px) 22rem, 64vw" quality={80} loading="lazy" />
+      <Image src={about.portrait} alt="" widths={[360, 560, 800, 1100]} sizes="(min-width: 641px) 22rem, 100vw" quality={80} loading="lazy" />
+      <span class="face__shade" aria-hidden="true"></span>
     </div>
-    <blockquote class="face__quote face__quote--b" data-split>“{about.quotes[1]}”</blockquote>
+    <figure class="face__quote face__quote--b">
+      <figcaption class="face__n mono" data-reveal><span class="face__rule"></span><span>(02)</span></figcaption>
+      <blockquote data-split>“{about.quotes[1]}”</blockquote>
+    </figure>
   </section>
 
   <section class="bio wrap section grid">
@@ -264,6 +273,31 @@ const cv = [
     align-self: end;
     padding-left: 1rem;
     text-align: right;
+  }
+  .face__quote {
+    display: grid;
+    gap: 0.9rem;
+  }
+  .face__quote--b {
+    justify-items: end;
+  }
+  /* the numbered label, as beside the name on wide screens */
+  .face__n {
+    display: flex;
+    align-items: center;
+    gap: 0.8em;
+    color: var(--tint);
+  }
+  .face__quote--b .face__n {
+    flex-direction: row-reverse;
+  }
+  .face__rule {
+    width: clamp(1.5rem, 3vw, 3rem);
+    height: 1px;
+    background: var(--line-2);
+  }
+  .face__shade {
+    display: none;
   }
 
   /* ---------- numbers ---------- */
@@ -483,6 +517,44 @@ const cv = [
     .cv__rows,
     .kit__groups {
       grid-column: 1 / -1;
+    }
+  }
+  /* phones: the portrait full width, the first quote in its lower edge over a soft shade, the second
+     under it on the right */
+  @media (max-width: 640px) {
+    .face {
+      row-gap: 1.5rem;
+    }
+    .face__photo {
+      grid-column: 1 / -1;
+      grid-row: 1;
+      width: 100%;
+      max-height: 82svh;
+    }
+    .face__shade {
+      display: block;
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background: linear-gradient(to top, rgb(9 9 10 / 0.88), rgb(9 9 10 / 0.35) 32%, transparent 58%);
+    }
+    .face__quote--a {
+      grid-row: 1;
+      align-self: end;
+      z-index: 1;
+      max-width: none;
+      padding: 1.25rem 1.25rem 1.4rem;
+      color: #fff;
+      font-size: 1.45rem;
+    }
+    .face__quote--a .face__rule {
+      background: rgb(255 255 255 / 0.4);
+    }
+    .face__quote--b {
+      grid-row: 2;
+      max-width: 22ch;
+      font-size: 1.3rem;
     }
   }
   @media (max-width: 640px) {

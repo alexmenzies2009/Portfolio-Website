@@ -6,7 +6,12 @@
 // so those projects can be seen and clicked. (With { hover: false }, the V2 hero, there is no
 // hover lens: emerge.ts lifts whole tiles out of the portrait instead.)
 // Around the portrait, small particles (specks and tiny thumbnails) drift through the dark.
+// With a photo on the canvas (data-photo, the /liquid test) a drop of water follows the pointer and
+// shows the real photo under the tiles (liquid.ts); there the face is given less depth and turns
+// less, so the photo is not enlarged anywhere. With { cover } (the cover hero) the head starts near
+// the top and the figure is sized to run down behind the name and subtitle at the bottom.
 import { gsap, ScrollTrigger, reduced, finePointer } from './motion';
+import { createLiquid, WET_GLSL, type Liquid } from './liquid';
 
 const VERT = `#version 300 es
 precision highp float;
@@ -24,6 +29,8 @@ uniform float uScale;
 uniform float uCell;     // size of one portrait cell, in half screen-heights
 uniform vec3 uHoles[6];  // gaps left by tiles that stepped out: home x, y and how open (0..1)
 uniform float uHomeCell; // one portrait cell, in home units
+uniform float uRelief;   // how much depth the face has (1; less under the liquid test's photo)
+/*WET*/
 out float vTile;
 out float vShade;
 out float vAlpha;
@@ -44,7 +51,7 @@ float ease(float x) { return 1.0 - pow(1.0 - clamp(x, 0.0, 1.0), 4.0); }
 void main() {
   float dust = aKind;
   float weight = mix(aLum, 1.0 - aLum, uLight);
-  vec3 home = vec3(aHome, (aLum - 0.45) * 0.42);
+  vec3 home = vec3(aHome, (aLum - 0.45) * 0.42 * uRelief);
   float edge = 1.0;
   if (dust > 0.5) {
     // background particles rise slowly, sway, and wrap around from top to bottom
@@ -98,6 +105,17 @@ void main() {
     }
   }
   base *= 1.0 - hole;
+  // the liquid hero (liquid.ts): under water the thumbnails shrink away so the photo shows through,
+  // and at the water's edge they are pushed aside
+  float soak = 0.0;
+#ifdef LIQUID
+  if (uSoak > 0.0 && dust < 0.5) {
+    vec2 wuv = clip * 0.5 + 0.5;
+    soak = soakAt(wetAt(wuv)) * uSoak;
+    clip -= wetSlope(wuv, 2.0) * uSoak * 100.0 / uRes;
+    base *= 1.0 - soak;
+  }
+#endif
   gl_Position = vec4(clip, mix(0.5 - pick * 0.45, 0.9, dust), 1.0);
   gl_PointSize = uSize * persp * 2.2 * mix(mix(base, GROWN, pick), 0.28 + aSeed.x * 0.85, dust);
   // what stays behind dims a little so the lifted tiles stand out
@@ -106,7 +124,7 @@ void main() {
   float twinkle = 0.5 + 0.5 * sin(uTime * (0.6 + aSeed.y * 1.5) + aSeed.x * 30.0);
   vTile = aTile;
   vShade = mix(0.12 + 1.15 * aLum * aLum, 0.95, uLight) * behind;
-  vAlpha = (1.0 - hole) * arrive * (1.0 - smoothstep(0.75, 1.0, uOut)) * mix(1.0, edge * (0.3 + 0.7 * twinkle), dust);
+  vAlpha = (1.0 - hole) * (1.0 - smoothstep(0.7, 0.95, soak)) * arrive * (1.0 - smoothstep(0.75, 1.0, uOut)) * mix(1.0, edge * (0.3 + 0.7 * twinkle), dust);
   vLens = big;
   vKind = dust;
   vSeed = aSeed.y;
@@ -179,7 +197,15 @@ export async function initMosaic({
   portrait: withPortrait = true,
   dust = true,
   canvas = document.querySelector<HTMLCanvasElement>('canvas[data-mosaic]'),
-}: { hover?: boolean; portrait?: boolean; dust?: boolean; canvas?: HTMLCanvasElement | null } = {}): Promise<Mosaic | null> {
+  cover = false,
+}: {
+  hover?: boolean;
+  portrait?: boolean;
+  dust?: boolean;
+  canvas?: HTMLCanvasElement | null;
+  /** the cover hero: the head near the top, the figure running down behind the name */
+  cover?: boolean;
+} = {}): Promise<Mosaic | null> {
   if (!canvas) return null;
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: false });
   if (!gl) return null;
@@ -201,8 +227,15 @@ export async function initMosaic({
     gl.compileShader(s);
     return s;
   };
+  // the liquid hero: the real photo, a smaller copy on a phone
+  const photo = withPortrait ? (innerWidth < 700 && canvas.dataset.photoSmall) || canvas.dataset.photo || '' : '';
+  const vert = photo ? VERT.replace('#version 300 es', '#version 300 es\n#define LIQUID').replace('/*WET*/', `${WET_GLSL}\nuniform float uSoak;`) : VERT.replace('/*WET*/', '');
+  // under the photo the face is flatter and turns less: depth and turn both enlarge parts of a real
+  // photo (the bright face came forward, the side turned towards you grew), which read as distortion
+  const RELIEF = photo ? 0.3 : 1;
+  const TURN = photo ? 0.45 : 1;
   const program = gl.createProgram()!;
-  gl.attachShader(program, shader(gl.VERTEX_SHADER, VERT));
+  gl.attachShader(program, shader(gl.VERTEX_SHADER, vert));
   gl.attachShader(program, shader(gl.FRAGMENT_SHADER, FRAG));
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
@@ -215,6 +248,8 @@ export async function initMosaic({
   const DUST = !dust ? 0 : innerWidth < 700 ? 450 : 1600;
   const STRIDE = 7;
   const data = new Float32Array((n + DUST) * STRIDE);
+  const vao = gl.createVertexArray(); // (the liquid hero's passes bind their own)
+  gl.bindVertexArray(vao);
   const half = Math.max(map.cols, map.rows) / 2;
   const randomTile = () => Math.round(Math.random() * (map.atlas.count - 1));
   for (let i = 0; i < n; i++) {
@@ -267,21 +302,69 @@ export async function initMosaic({
   const uRes = u('uRes'), uTime = u('uTime'), uIn = u('uIn'), uOut = u('uOut'), uSize = u('uSize'), uLight = u('uLight'), uMouse = u('uMouse'), uTurn = u('uTurn'), uLens = u('uLens'), uOffset = u('uOffset'), uScale = u('uScale'), uCell = u('uCell'), uHoles = u('uHoles');
   const holes = new Float32Array(6 * 3);
   gl.uniform1f(u('uHomeCell'), 1 / half);
+  gl.uniform1f(u('uRelief'), RELIEF);
+  const uSoak = u('uSoak');
+  let liquid: Liquid | null = null;
+  if (photo && canvas.parentElement) {
+    liquid = createLiquid(gl, {
+      canvas,
+      hero: canvas.parentElement,
+      photo,
+      map,
+      relief: RELIEF,
+      toScreen: (hx, hy, hz) => {
+        const c = projectHome(hx, hy, hz, 0, 0);
+        return { x: (c.x + 1) / 2, y: (c.y + 1) / 2 };
+      },
+    });
+    gl.useProgram(program);
+    gl.bindVertexArray(vao);
+  }
 
+  const SCALE = 0.94;
   let width = 1, height = 1, dpr = 1, portrait = 1, offsetY = -0.04;
-  // resizing a canvas wipes it: draw again straight away, so a blank frame is never shown
-  let redraw: (() => void) | null = null;
-  const resize = () => {
-    dpr = Math.min(devicePixelRatio || 1, finePointer ? 1.5 : 1.25);
-    width = Math.max(1, Math.round(canvas.clientWidth * dpr));
-    height = Math.max(1, Math.round(canvas.clientHeight * dpr));
-    canvas.width = width;
-    canvas.height = height;
-    gl.viewport(0, 0, width, height);
+  // the canvas's size in CSS px, kept from the last resize: the per-frame code and the cards
+  // (locate, every frame while one flies back) must not read layout
+  let cssW = 1, cssH = 1;
+  // the cover hero: the top of the head this far down the cover (a little lower on a phone, so the
+  // cards have room beside the head) and how far the bottom of the picture may run off the bottom
+  // of the cover (clip space; the cover fades out there): on a computer screen the figure is a good
+  // deal bigger than one that just fits; on a phone the picture ends at the bottom of the cover,
+  // under the name, the subtitle and the count, which stand on its faded end
+  const HEAD_TOP = 0.13, HEAD_TOP_NARROW = 0.16;
+  const COVER_BLEED = 0, COVER_BLEED_WIDE = 0.34;
+  // and then a little smaller than that, the top of the head staying where it is
+  const COVER_SIZE = 0.92;
+  // where the top of the head is in the portrait's own units
+  let topRow = map.rows;
+  for (let i = 1; i < map.points.length; i += 3) topRow = Math.min(topRow, map.points[i]);
+  const headTop = (map.rows / 2 - topRow) / half;
+  const layout = () => {
     // narrow screens: shrink the portrait so the shoulders still fit
     portrait = Math.min(1, (width / height) * 1.05);
     // on a computer screen the head moves up into the empty space above the wordmark
     offsetY = width / height > 1.2 ? 0.17 : -0.04;
+    if (!cover) return;
+    const wide = width / height > 1.2;
+    const y = 1 - 2 * (wide ? HEAD_TOP : HEAD_TOP_NARROW); // in clip space
+    // the person, down to (or past) the bottom of the picture, fits under that; on a phone the
+    // shoulders run off the sides, like a cover photo
+    portrait = COVER_SIZE * Math.min(wide ? 1.4 : 1.15, (width / height) * 2, (1 + y + (wide ? COVER_BLEED_WIDE : COVER_BLEED)) / ((headTop + 1) * SCALE));
+    offsetY = y - headTop * SCALE * portrait;
+  };
+  // resizing a canvas wipes it: draw again straight away, so a blank frame is never shown
+  let redraw: (() => void) | null = null;
+  const resize = () => {
+    dpr = Math.min(devicePixelRatio || 1, finePointer ? 1.5 : 1.25);
+    cssW = Math.max(1, canvas.clientWidth);
+    cssH = Math.max(1, canvas.clientHeight);
+    width = Math.max(1, Math.round(cssW * dpr));
+    height = Math.max(1, Math.round(cssH * dpr));
+    canvas.width = width;
+    canvas.height = height;
+    gl.viewport(0, 0, width, height);
+    layout();
+    liquid?.resize(width, height, cssW, cssH);
     redraw?.();
   };
   resize();
@@ -293,10 +376,13 @@ export async function initMosaic({
   let lens = 0;
   let hot = -1; // index of the tile under the cursor, or -1
   let away = true; // pointer is outside the hero
+  let visible = true;
+  new IntersectionObserver(([entry]) => (visible = entry.isIntersecting)).observe(canvas);
   if (finePointer && !reduced) {
     addEventListener(
       'pointermove',
       (e) => {
+        if (!visible) return; // (measuring the canvas on every move costs a style update)
         const box = canvas.getBoundingClientRect();
         mouse.tx = ((e.clientX - box.left) / box.width) * 2 - 1;
         mouse.ty = -(((e.clientY - box.top) / box.height) * 2 - 1);
@@ -309,8 +395,6 @@ export async function initMosaic({
       { passive: true },
     );
   }
-  let visible = true;
-  new IntersectionObserver(([entry]) => (visible = entry.isIntersecting)).observe(canvas);
 
   // assemble once the page has been revealed (after the intro)
   const html = document.documentElement;
@@ -334,20 +418,20 @@ export async function initMosaic({
   // ---- which tile is under the cursor? (same projection as the shader, done on the CPU)
   const hero = canvas.parentElement as HTMLElement;
   const tip = hero.querySelector<HTMLElement>('[data-mosaic-tip]');
-  const SCALE = 0.94;
-  // where cell i lands in clip space (the shader's projection, without the small breathing)
+  // where a point of the portrait lands in clip space (the shader's projection, without the small breathing)
   const P = { x: 0, y: 0, persp: 0 };
-  const projectCell = (i: number, tx = turn.x, ty = turn.y) => {
+  function projectHome(hx: number, hy: number, hz: number, tx = turn.x, ty = turn.y) {
     const ry = tx * 0.38, rx = -ty * 0.22;
     const cy = Math.cos(ry), sy = Math.sin(ry), cx = Math.cos(rx), sx = Math.sin(rx);
-    const hx = data[i * STRIDE], hy = data[i * STRIDE + 1], hz = (data[i * STRIDE + 2] - 0.45) * 0.42;
     const x1 = cy * hx + sy * hz, z1 = -sy * hx + cy * hz;
     const y2 = cx * hy + sx * z1, z2 = -sx * hy + cx * z1;
     P.persp = (1 / (2.2 - z2)) * 2.2 * SCALE * portrait;
     P.x = (x1 * P.persp) / (width / height);
     P.y = y2 * P.persp + offsetY;
     return P;
-  };
+  }
+  // where cell i lands
+  const projectCell = (i: number, tx = turn.x, ty = turn.y) => projectHome(data[i * STRIDE], data[i * STRIDE + 1], (data[i * STRIDE + 2] - 0.45) * 0.42 * RELIEF, tx, ty);
   const pick = () => {
     if (away || state.in < 0.97 || state.out > 0.08 || mouse.x < -1.2) return -1;
     const ratio = width / height;
@@ -380,7 +464,7 @@ export async function initMosaic({
   }
 
   canvas.classList.add('is-live');
-  const draw = (time: number) => {
+  const draw = (time: number, deltaMs = 1000 / 60) => {
     if (!visible || document.hidden) return;
     // the opening follows the pointer at an unhurried pace, so a quick sweep of the mouse
     // does not race through every project
@@ -388,8 +472,8 @@ export async function initMosaic({
     mouse.y += (mouse.ty - mouse.y) * 0.035;
     const lag = Math.hypot((mouse.tx - mouse.x) * (width / height), mouse.ty - mouse.y);
     const inside = Math.abs(mouse.tx) <= 1.2 && Math.abs(mouse.ty) <= 1.2;
-    turn.x += ((inside ? mouse.tx : 0) - turn.x) * 0.04;
-    turn.y += ((inside ? mouse.ty : 0) - turn.y) * 0.04;
+    turn.x += ((inside ? mouse.tx * TURN : 0) - turn.x) * 0.04;
+    turn.y += ((inside ? mouse.ty * TURN : 0) - turn.y) * 0.04;
     hot = hover && finePointer && !reduced ? pick() : -1;
     // it opens fully only once the pointer settles
     const settle = Math.min(1, Math.max(0.3, 1 - lag * 2.2));
@@ -403,11 +487,17 @@ export async function initMosaic({
         tip.textContent = `${project.title} · click for info`;
       }
       // the label sits at the centre of the opening (which trails the pointer slightly)
-      tipX = ((mouse.x + 1) / 2) * hero.clientWidth;
-      tipY = ((1 - mouse.y) / 2) * hero.clientHeight;
+      tipX = ((mouse.x + 1) / 2) * cssW; // (the canvas fills the hero)
+      tipY = ((1 - mouse.y) / 2) * cssH;
       tip.style.transform = `translate(${tipX + 44}px, ${tipY + 40}px)`;
     }
+    // the liquid hero: move the drop and update the wet map first (it draws into its own target)
+    const water = liquid ? liquid.update({ time, dt: Math.min(0.05, deltaMs / 1000), built: state.in, out: state.out, scale: SCALE * portrait, offsetY }) : 0;
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (liquid) {
+      gl.useProgram(program);
+      gl.bindVertexArray(vao);
+    }
     gl.uniform1f(uLens, lens);
     gl.uniform3fv(uHoles, holes);
     gl.uniform2f(uRes, width, height);
@@ -423,7 +513,23 @@ export async function initMosaic({
     // tile size: one portrait cell, in device pixels
     const sizeRef = withPortrait ? height : Math.max(height, innerHeight * dpr);
     gl.uniform1f(uSize, ((sizeRef * SCALE * portrait) / Math.max(map.cols, map.rows)) * 1.02);
-    gl.drawArrays(gl.POINTS, 0, n + DUST);
+    if (!liquid) {
+      gl.drawArrays(gl.POINTS, 0, n + DUST);
+      return;
+    }
+    // with water: the particles at the back, then the photo where it is wet, then
+    // the tiles over it
+    gl.uniform1f(uSoak, water);
+    if (water > 0) liquid.uniforms(program, reduced ? 0 : time);
+    if (DUST) gl.drawArrays(gl.POINTS, n, DUST);
+    if (liquid.drawPhoto({ turnX: turn.x, turnY: turn.y, offsetY, scale: SCALE * portrait })) {
+      gl.useProgram(program);
+      gl.bindVertexArray(vao);
+    }
+    // a tile that is fading keeps the coverage of what is under it (the photo stays opaque)
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.POINTS, 0, n);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   };
   gsap.ticker.add(draw);
   redraw = () => draw(gsap.ticker.time);
@@ -435,13 +541,13 @@ export async function initMosaic({
     project: projectOfCell,
     locate(i) {
       const c = projectCell(i);
-      const pitch = (canvas.clientHeight / Math.max(map.cols, map.rows)) * c.persp;
+      const pitch = (cssH / Math.max(map.cols, map.rows)) * c.persp;
       const size = pitch * 1.02 * (0.3 + 0.74 * data[i * STRIDE + 2]);
-      return { x: ((c.x + 1) / 2) * canvas.clientWidth, y: ((1 - c.y) / 2) * canvas.clientHeight, size, hole: pitch * 2 * HOLE_CELLS };
+      return { x: ((c.x + 1) / 2) * cssW, y: ((1 - c.y) / 2) * cssH, size, hole: pitch * 2 * HOLE_CELLS };
     },
     outline() {
       const out = new Float32Array(n * 2);
-      const W = canvas.clientWidth, H = canvas.clientHeight;
+      const W = cssW, H = cssH;
       for (let i = 0; i < n; i++) {
         const c = projectCell(i);
         out[i * 2] = ((c.x + 1) / 2) * W;
@@ -458,7 +564,7 @@ export async function initMosaic({
         t = Math.max(t, c.y);
         b = Math.min(b, c.y);
       }
-      const W = canvas.clientWidth, H = canvas.clientHeight;
+      const W = cssW, H = cssH;
       return { left: ((l + 1) / 2) * W, right: ((r + 1) / 2) * W, top: ((1 - t) / 2) * H, bottom: ((1 - b) / 2) * H };
     },
     hide(slot, cell, amount) {
