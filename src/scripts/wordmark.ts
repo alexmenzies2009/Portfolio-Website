@@ -1,6 +1,8 @@
 // The big kinetic word on the home page (and the cover's name). Each letter is a variable-font
 // glyph whose width and weight follow the pointer: letters near the cursor swell, the rest give
-// way, so a line keeps its length. With no pointer (or on touch) a slow wave runs through it.
+// way, so a line keeps its length. While the pointer is elsewhere a slow wave runs through it.
+// On touch screens the word only rises in with the page and then stands still: every step of a
+// letter's width is a new font instance to build and shape, and on a phone the wave lagged.
 // A wordmark is one line, or several (`.wm__line` children, set flush left: the cover's name on a
 // computer screen); a line of its own (the element itself) is spread to the full width.
 import { gsap, reduced, finePointer, UNSNAP, shownScale } from './motion';
@@ -116,6 +118,8 @@ export function initWordmark() {
     if (reduced) return;
     // fromTo, not from: a from() re-reads every letter's place as it starts (see motion.ts)
     gsap.fromTo(inners, { yPercent: 118, ...UNSNAP.from }, { yPercent: 0, ...UNSNAP.text, duration: 1.35, ease: 'expo.out', stagger: 0.055, delay: 0.3 });
+    // touch screens: no wave (see the top)
+    if (!finePointer) return;
 
     const level = new Array<number>(n).fill(0);
     let pointerX = 0.5;
@@ -123,27 +127,19 @@ export function initWordmark() {
     let activeTarget = 0;
     let visible = true;
     const zone = el.closest<HTMLElement>('[data-wordmark-zone]') ?? el;
-    if (finePointer) {
-      // only the word's left edge and width matter, and scrolling does not change them: measure
-      // again after a resize, or after a second (the intro's zoom), not on every move
-      let boxAt = 0;
-      zone.addEventListener('pointermove', (e) => {
-        if (!box || e.timeStamp - boxAt > 1000) {
-          box = el.getBoundingClientRect();
-          boxAt = e.timeStamp;
-        }
-        pointerX = (e.clientX - box.left) / box.width;
-        activeTarget = 1;
-      });
-      zone.addEventListener('pointerleave', () => (activeTarget = 0));
-    }
+    // only the word's left edge and width matter, and scrolling does not change them: measure
+    // again after a resize, or after a second (the intro's zoom), not on every move
+    let boxAt = 0;
+    zone.addEventListener('pointermove', (e) => {
+      if (!box || e.timeStamp - boxAt > 1000) {
+        box = el.getBoundingClientRect();
+        boxAt = e.timeStamp;
+      }
+      pointerX = (e.clientX - box.left) / box.width;
+      activeTarget = 1;
+    });
+    zone.addEventListener('pointerleave', () => (activeTarget = 0));
     new IntersectionObserver(([entry]) => (visible = entry.isIntersecting)).observe(el);
-
-    // touch screens: while the page is being scrolled the wave keeps moving but updates every third
-    // frame (each change re-shapes the big variable-font letters, which is heavy for a phone mid-scroll)
-    let scrolledAt = 0;
-    let tick = 0;
-    if (!finePointer) addEventListener('scroll', () => (scrolledAt = performance.now()), { passive: true });
 
     const SIGMA = 0.17;
     const raw = new Array<number>(n).fill(0);
@@ -152,7 +148,6 @@ export function initWordmark() {
     const gain = new Float64Array(n);
     gsap.ticker.add((time) => {
       if (!visible || document.hidden || !lastWidth) return;
-      if (scrolledAt && performance.now() - scrolledAt < 220 && tick++ % 3) return;
       active += (activeTarget - active) * 0.06;
       mean.fill(0);
       for (let i = 0; i < n; i++) {

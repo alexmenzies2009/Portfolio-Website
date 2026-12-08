@@ -23,9 +23,9 @@ interface Props {
   ring?: boolean;
   /** Test v2 (/testv2): a line runs down the whole page from the hero, pausing at each section (src/scripts/thread.ts). */
   thread?: boolean;
-  /** Test (/liquid): a drop of water follows the pointer over the portrait and shows the real photo under the tiles (src/scripts/liquid.ts). */
+  /** Home (made on /liquid): every few seconds a wave of water runs down the portrait and shows the real photo under the tiles (src/scripts/liquid.ts). */
   liquid?: boolean;
-  /** Test (/liquid): the hero set as a magazine cover: the name as the masthead behind the head, "[discipline] designer" and the project count (needs `emerge`). */
+  /** Home (made on /liquid): the hero set as a magazine cover: bottom left the name over "[discipline] designer", bottom right the project count (needs `emerge`). */
   cover?: boolean;
   /** Test (/test): editorial type, a serif italic voice against the grotesk (html.tx, "Editorial type" in global.css). */
   editorial?: boolean;
@@ -165,7 +165,6 @@ const introVoice = ['Graphic designer', 'web design', 'illustration', 'visuals']
               {/* "designer" stays; the word before it runs through the disciplines (initRotators, ui.ts) */}
               <p class="cover__role" data-reveal data-delay="0.85">
                 <span class="sr-only">{site.disciplines.join(', ')} designer</span>
-                <span class="cover__no mono hero__rot" aria-hidden="true"><span data-rotate={JSON.stringify(site.disciplines.map((_, i) => pad(i + 1)))}>01</span></span>
                 <span class="cover__what hero__rot" aria-hidden="true"><span data-rotate={JSON.stringify(site.disciplines)} data-rotate-colors={JSON.stringify(site.disciplineAccents)}>{site.disciplines[0]}</span></span>
                 <span class="cover__designer" aria-hidden="true">{site.role}</span>
               </p>
@@ -708,14 +707,19 @@ const introVoice = ['Graphic designer', 'web design', 'illustration', 'visuals']
     user-select: none;
   }
   /* wordmark.ts stretches a letter by a hair between two steps of its width axis and slides the
-     ones after it along (a transform from its left edge, every frame) */
+     ones after it along (a transform from its left edge, every frame; not on touch screens, where
+     the word stands still once it has risen in) */
   .wm__l {
     display: block;
     overflow-x: visible;
     overflow-y: clip;
     padding-block: 0.03em;
     transform-origin: 0 50%;
-    will-change: transform;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .wm__l {
+      will-change: transform;
+    }
   }
   .wm__line {
     display: flex;
@@ -781,45 +785,30 @@ const introVoice = ['Graphic designer', 'web design', 'illustration', 'visuals']
   }
   .cover__name {
     display: block;
-    grid-column: 2;
     width: clamp(11rem, 26vw, 30rem);
-    margin: 0 0 0.16em;
+    /* close to what I am, but not touching it */
+    margin: 0 0 0.36em;
     font-size: 5.6vw; /* about what wordmark.ts fits it to */
   }
-  /* the name and what I am share two columns: the number hangs in the first, the words (name
-     included) line up in the second */
+  /* the name over what I am, all flush left (no number beside the discipline) */
   .cover__id {
-    display: grid;
-    grid-template-columns: auto auto;
-    justify-content: start;
-    column-gap: 0.45em;
     font-size: clamp(1.9rem, 0.9rem + 2.9vw, 4.4rem);
   }
-  /* what I am: the discipline (wide, in its colour, with its number) runs through the four every
-     2.4s (initRotators, ui.ts); "designer" under it stays (condensed) */
+  /* what I am: the discipline (wide, in its colour) runs through the four every 2.4s
+     (initRotators, ui.ts); "designer" under it stays (condensed) */
   .cover__role {
-    grid-column: 1 / -1;
     display: grid;
-    grid-template-columns: subgrid;
+    justify-items: start;
     margin: 0;
     font-weight: 800;
     line-height: 0.9;
     letter-spacing: -0.03em;
     text-transform: uppercase;
   }
-  .cover__no {
-    grid-row: 1;
-    padding-top: 0.3em;
-    font-size: max(0.62rem, 0.2em);
-    font-weight: 500;
-    letter-spacing: 0;
-  }
   .cover__what {
-    grid-column: 2;
     font-stretch: 125%;
   }
   .cover__designer {
-    grid-column: 2;
     font-stretch: 75%;
   }
   /* what is inside: the project count, the cover's one link */

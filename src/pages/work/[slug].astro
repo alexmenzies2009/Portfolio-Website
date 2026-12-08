@@ -855,12 +855,16 @@ const nextDelay = () => (delay = Math.min(delay + 0.07, 0.6)).toFixed(2);
     .bento__row {
       display: contents;
     }
-    /* a pair shares one shape; a tile whose text needs more room grows, and its partner with it */
+    /* a pair shares one shape; a tile whose text needs more room grows, and its partner with it.
+       justify-self: stretch is needed by Safari: with aspect-ratio and align-self: stretch it took a
+       tile's width from its height, which was not known yet, so the pictures came out 0 wide (gone)
+       and the small tiles as narrow as their padding */
     .b {
       order: var(--po);
       aspect-ratio: var(--pr, auto);
       min-height: 0;
       align-self: stretch;
+      justify-self: stretch;
     }
     .b--wide,
     .b--video,

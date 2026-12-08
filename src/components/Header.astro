@@ -48,16 +48,17 @@ import { site } from '../data/site';
   .hdr__logo:hover :global(.hdr__mark) {
     transform: scale(1.08) rotate(-4deg);
   }
+  /* the theme switch sits close to the menu button: their paddings meet, so the dial stands about
+     a rem from "Menu" and both keep a full hit area */
   .hdr__right {
     display: flex;
     align-items: center;
-    gap: clamp(0.75rem, 2vw, 2rem);
   }
   /* icon only: the padding keeps a comfortable hit area around the 15px dial */
   .hdr__theme {
     display: inline-flex;
     align-items: center;
-    padding: 0.9rem 0.6rem;
+    padding: 0.9rem 0.5rem;
   }
   /* half-filled dial that flips when the theme changes */
   .hdr__dial {
@@ -81,7 +82,7 @@ import { site } from '../data/site';
     display: inline-flex;
     align-items: center;
     gap: 0.95em;
-    padding: 0.9rem 0 0.9rem 1rem;
+    padding: 0.9rem 0 0.9rem 0.5rem;
   }
   .hdr__bars {
     display: grid;

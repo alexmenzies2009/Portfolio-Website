@@ -106,13 +106,14 @@ void main() {
   }
   base *= 1.0 - hole;
   // the liquid hero (liquid.ts): under water the thumbnails shrink away so the photo shows through,
-  // and at the water's edge they are pushed aside
+  // and at the water's edge they are pushed aside (not where a wave is coming in: there it opened a
+  // dark gap around each patch, before the photo showed)
   float soak = 0.0;
 #ifdef LIQUID
   if (uSoak > 0.0 && dust < 0.5) {
     vec2 wuv = clip * 0.5 + 0.5;
     soak = soakAt(wetAt(wuv)) * uSoak;
-    clip -= wetSlope(wuv, 2.0) * uSoak * 100.0 / uRes;
+    clip -= wetSlope(wuv, 2.0) * uSoak * (1.0 - smoothstep(0.0, 0.004, comingAt(wuv))) * 100.0 / uRes;
     base *= 1.0 - soak;
   }
 #endif
@@ -333,8 +334,11 @@ export async function initMosaic({
   // under the name, the subtitle and the count, which stand on its faded end
   const HEAD_TOP = 0.13, HEAD_TOP_NARROW = 0.16;
   const COVER_BLEED = 0, COVER_BLEED_WIDE = 0.34;
-  // and then a little smaller than that, the top of the head staying where it is
-  const COVER_SIZE = 0.92;
+  // and then a little smaller than that: on a computer screen the top of the head stays where it
+  // is; on a phone the figure is a fifth smaller again and stands on the same ground (the bottom of
+  // the picture stays where the 0.92 figure's was, in the fade behind the name), so the head comes
+  // down instead of the picture ending above the name
+  const COVER_SIZE = 0.92, COVER_SIZE_NARROW = COVER_SIZE * 0.8;
   // where the top of the head is in the portrait's own units
   let topRow = map.rows;
   for (let i = 1; i < map.points.length; i += 3) topRow = Math.min(topRow, map.points[i]);
@@ -349,8 +353,15 @@ export async function initMosaic({
     const y = 1 - 2 * (wide ? HEAD_TOP : HEAD_TOP_NARROW); // in clip space
     // the person, down to (or past) the bottom of the picture, fits under that; on a phone the
     // shoulders run off the sides, like a cover photo
-    portrait = COVER_SIZE * Math.min(wide ? 1.4 : 1.15, (width / height) * 2, (1 + y + (wide ? COVER_BLEED_WIDE : COVER_BLEED)) / ((headTop + 1) * SCALE));
-    offsetY = y - headTop * SCALE * portrait;
+    const fits = Math.min(wide ? 1.4 : 1.15, (width / height) * 2, (1 + y + (wide ? COVER_BLEED_WIDE : COVER_BLEED)) / ((headTop + 1) * SCALE));
+    if (wide) {
+      portrait = COVER_SIZE * fits;
+      offsetY = y - headTop * SCALE * portrait;
+    } else {
+      const ground = y - (headTop + 1) * SCALE * COVER_SIZE * fits; // the bottom of the picture
+      portrait = COVER_SIZE_NARROW * fits;
+      offsetY = ground + SCALE * portrait;
+    }
   };
   // resizing a canvas wipes it: draw again straight away, so a blank frame is never shown
   let redraw: (() => void) | null = null;

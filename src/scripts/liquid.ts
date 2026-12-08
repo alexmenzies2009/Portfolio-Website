@@ -1,22 +1,27 @@
-// Test hero (/liquid): a drop of water on the portrait. Under it the thumbnails part and the real
-// photo shows through: only the person (the cut-out the portrait is made from), never the place
-// behind. The picture is never magnified or bent (that made the face look big wherever the drop
-// was): the water's edge only parts red from blue a little and catches the light. Moving the drop
-// leaves a wet trail that dries out in islands and runs down a little. Holding the mouse button
-// swells the drop; a small label says so once the drop has been on the person for a moment, until
-// it has been tried. Every few seconds a wave of water runs down the glass (the first soon after the
-// portrait has built), the photo showing under it and the tiles coming back as it dries. A touch
-// screen has no pointer to follow: there a label follows the first wave, and a tap drops water.
+// The home hero's water (made on /liquid): every few seconds a wave of water runs down the portrait
+// (the first soon after it has built). Under the water the thumbnails part and the real photo shows
+// through: only the person (the cut-out the portrait is made from), never the place behind. The
+// water gathers ahead of the wave in patches that grow and join, and the glass dries behind it in
+// islands that run down a little: the wave comes in the way it goes. The picture is never magnified
+// or bent (that made the face look big wherever the water was): the water's edge only parts red
+// from blue a little, with no shading (a highlight or a glint read as shine, a darkened side as a
+// dark band along the wave's front).
+// With INTERACTIVE a drop also follows the pointer (holding the mouse button swells it) and a tap
+// drops water, each with a label until it has been tried; both are off for now.
 //
 // It draws inside the portrait's own WebGL context; mosaic.ts calls it every frame:
 //   update()     the wet map: a quarter-size picture of how wet the glass is, kept from frame to
-//                frame (it dries, evens out and runs down; the drop is stamped into it each frame)
+//                frame (it dries, evens out and runs down; the wave and the drop are stamped into
+//                it each frame)
 //   drawPhoto()  the cut-out, on a mesh with the portrait's depth that turns exactly like the tiles:
 //                the photo where the glass is wet
 // The tiles read the same map (WET_GLSL, in mosaic.ts's shader): under water they shrink away,
 // and at the water's edge they are pushed aside.
 import { gsap, reduced, finePointer } from './motion';
 
+// the drop under the pointer, the press that swells it, the tap and their labels: off for now (the
+// owner wanted the wave only); true brings them back
+const INTERACTIVE = false;
 const RADIUS = 0.1; // the drop's radius, as a share of the portrait's height on screen
 const SWELL = 2.6; // how much it grows while the mouse button is held
 const TAP = 1.15; // a tapped drop is a little bigger than the hovering one
@@ -32,8 +37,24 @@ const TRIED = 'liquid-tried'; // sessionStorage: held (or tapped) once, so no mo
 // the wave
 const WAVE_EVERY = 15; // seconds between waves (counted while the portrait is on screen; a tap or a press starts the count again)
 const WAVE_FIRST = 1.2; // the first one, this long after the portrait has built
-const WAVE_TIME = 3; // how long one takes from above the head to below the picture
-const WAVE_BAND = 0.2; // how deep the water behind its front is, in canvas heights
+const WAVE_TIME = 3.6; // how long one takes from above the head to below the picture
+const WAVE_BAND = 0.22; // how deep the water behind its front is, in canvas heights
+// how it comes in: the water gathers over WAVE_RAMP ahead of its front, and noise moves where by up
+// to half of WAVE_PATCH either way, so it comes in patches that grow and join, as the glass dries
+// behind it. Kept gentle: a steep edge pushed the tiles aside (mosaic.ts) into a dark line across
+// the face. The front starts WAVE_LEAD above the head, so the first patches come in on the head.
+const WAVE_RAMP = 0.45;
+const WAVE_PATCH = 0.3;
+const WAVE_LEAD = 0.52;
+
+// value noise, 0..1 (a lattice of random values, smoothly interpolated)
+const NOISE_GLSL = `
+float wHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float wNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 s = f * f * (3.0 - 2.0 * f);
+  return mix(mix(wHash(i), wHash(i + vec2(1.0, 0.0)), s.x), mix(wHash(i + vec2(0.0, 1.0)), wHash(i + vec2(1.0, 1.0)), s.x), s.y);
+}`;
 
 /** Wetness lookup shared by the tile shader (mosaic.ts) and the photo shader below (needs highp). */
 export const WET_GLSL = `
@@ -41,21 +62,20 @@ uniform sampler2D uWet;  // how wet the glass is: a quarter-size copy of the can
 uniform vec2 uWetAspect; // (canvas width / height, 1)
 uniform vec2 uWetTexel;  // one texel of the wet map, in uv
 uniform float uWetTime;
-float wHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float wNoise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  vec2 s = f * f * (3.0 - 2.0 * f);
-  return mix(mix(wHash(i), wHash(i + vec2(1.0, 0.0)), s.x), mix(wHash(i + vec2(0.0, 1.0)), wHash(i + vec2(1.0, 1.0)), s.x), s.y);
-}
+${NOISE_GLSL}
 // wetness at uv (0..1 across the canvas, y up): the stored value with its edge roughened by slowly
-// moving noise, so the outline of the drop wobbles and a drying trail breaks up into islands
+// moving noise, so the outline of the drop wobbles and a drying trail breaks up into islands. Where
+// a wave is coming in (green) the noise is at full strength from the first wet on, so the water
+// comes in islands too (weak at little wet, it made the wave come in along one smooth front)
 float wetAt(vec2 uv) {
-  float w = textureLod(uWet, uv, 0.0).r;
-  if (w <= 0.002) return 0.0;
+  vec2 t = textureLod(uWet, uv, 0.0).rg;
+  if (t.r <= 0.002) return 0.0;
   vec2 p = uv * uWetAspect;
   float n = wNoise(p * 7.0 + vec2(0.0, uWetTime * 0.35)) * 0.6 + wNoise(p * 17.0 - vec2(uWetTime * 0.5, 0.0)) * 0.4;
-  return w + (n - 0.5) * 0.42 * smoothstep(0.0, 0.35, w);
+  return t.r + (n - 0.5) * 0.42 * max(smoothstep(0.0, 0.35, t.r), smoothstep(0.0, 0.03, t.g));
 }
+// how much a wave is coming in here (0..1)
+float comingAt(vec2 uv) { return textureLod(uWet, uv, 0.0).g; }
 // how far a tile at this wetness has shrunk away (0..1); the photo shows in step with it
 float soakAt(float w) { return smoothstep(0.06, 0.58, w); }
 // its slope over d texels either side (pointing into the water, where it is deeper)
@@ -83,9 +103,9 @@ uniform float uAmount; // 0..1
 uniform float uKeep;   // share of the old wetness that stays this frame
 uniform float uSpread; // how much it evens out with its neighbours this frame
 uniform float uDrip;   // how far it runs down this frame (uv)
-uniform vec3 uWave;    // a wave running down the glass: its front (uv y), the depth of water behind it, strength
-uniform float uTime;
+uniform vec4 uWave;    // a wave running down the glass: its front (uv y), the depth of water behind it, strength, and a seed for its patches
 out vec4 o;
+${NOISE_GLSL}
 void main() {
   vec2 uv = gl_FragCoord.xy * uTexel;
   vec2 q = uv + vec2(0.0, uDrip);
@@ -97,14 +117,19 @@ void main() {
   vec2 pa = p - a, ba = b - a;
   float d = length(pa - ba * clamp(dot(pa, ba) / max(dot(ba, ba), 1e-8), 0.0, 1.0));
   w = max(w, smoothstep(uRadius, uRadius * 0.3, d) * uAmount);
-  // the wave: a band of water behind a front that rolls along like a wave's edge; where it has
-  // passed, the glass dries as it does after the drop
+  // the wave: ahead of its front the water gathers in patches (where the noise is high it comes
+  // first; the patches stay where they formed and grow, as the dry islands do behind it), then a
+  // band of water, and where that has passed the glass dries as it does after the drop. Green
+  // keeps where it is coming in this frame (for the photo: there it shows before the tiles shrink)
+  float coming = 0.0;
   if (uWave.z > 0.0) {
-    float front = uWave.x + 0.028 * sin(p.x * 8.0 + uTime * 2.4) + 0.016 * sin(p.x * 19.0 - uTime * 3.3);
-    float behind = uv.y - front;
-    w = max(w, smoothstep(-0.015, 0.02, behind) * (1.0 - smoothstep(uWave.y * 0.5, uWave.y, behind)) * uWave.z);
+    float behind = uv.y - uWave.x; // above the front: the water has reached it
+    float n = wNoise(p * 5.0 + uWave.w) * 0.6 + wNoise(p * 11.0 - uWave.w) * 0.4;
+    float rise = smoothstep(-${WAVE_RAMP.toFixed(2)}, ${(WAVE_RAMP * 0.25).toFixed(3)}, behind + (n - 0.5) * ${WAVE_PATCH.toFixed(2)});
+    coming = rise * (1.0 - smoothstep(uWave.y * 0.5, uWave.y, behind)) * uWave.z;
+    w = max(w, coming);
   }
-  o = vec4(w, 0.0, 0.0, 1.0);
+  o = vec4(w, coming, 0.0, 1.0);
 }`;
 
 const PHOTO_VERT = `#version 300 es
@@ -132,12 +157,10 @@ const PHOTO_FRAG = `#version 300 es
 precision highp float;
 uniform sampler2D uPhoto; // the cut-out, premultiplied (so its soft edge filters cleanly)
 uniform vec2 uCanvas;     // canvas size, in device pixels
-uniform vec3 uDrop;       // the drop: its middle (uv) and radius (canvas heights)
 uniform float uShow;      // how strongly the water shows the photo (0: the glass is dry)
 in vec2 vUv;
 out vec4 o;
 ${WET_GLSL}
-const vec2 LIGHT = vec2(-0.55, 0.83); // from the top left
 vec3 straight(vec4 c) { return c.rgb / max(c.a, 1e-3); }
 void main() {
   // how the photo moves per screen pixel (taken first: there are no derivatives after a discard)
@@ -148,12 +171,16 @@ void main() {
   vec3 col = straight(c);
   float sA = 0.0; // how much of the photo shows here
   vec2 suv = gl_FragCoord.xy / uCanvas;
-  if (uShow > 0.0 && textureLod(uWet, suv, 0.0).r > 0.002) {
+  vec2 here = uShow > 0.0 ? textureLod(uWet, suv, 0.0).rg : vec2(0.0);
+  if (here.r > 0.002) {
     float w = wetAt(suv);
     // the photo shows as much as the tiles have shrunk (a tile's cover goes with the square of its
-    // size), so it fades into them without a dark ring in between; the water's wobbling edge, where
-    // the light catches it, lies where the photo gives way to the tiles
-    float water = smoothstep(0.18, 0.34, w);
+    // size), so it fades into them without a dark ring in between; the water's wobbling edge lies
+    // where the photo gives way to the tiles. Where the wave is coming in it shows sooner, under
+    // tiles that have hardly shrunk yet: as the glass dries the tiles come back over the photo
+    // before it fades, and the wave comes in the same way round (the other way, half-shrunk tiles
+    // over a faint photo laid a dark band along its front)
+    float water = max(smoothstep(0.18, 0.34, w), smoothstep(0.03, 0.2, w) * smoothstep(0.0, 0.05, here.g));
     float s = soakAt(w);
     float film = s * (2.0 - s) * ${FILM.toFixed(2)};
     sA = max(water, film) * uShow * c.a;
@@ -168,13 +195,8 @@ void main() {
       vec2 d = ux * f.x + uy * f.y;
       vec4 cr = textureGrad(uPhoto, vUv + d, ux, uy), cb = textureGrad(uPhoto, vUv - d, ux, uy);
       col = vec3(cr.a > 0.02 ? straight(cr).r : col.r, col.g, cb.a > 0.02 ? straight(cb).b : col.b);
-      // light: the edge darkens where it turns from the light and catches it where it faces it,
-      // and the drop holds a soft reflection of the light near its top left
-      float facing = dot(-inward, LIGHT);
-      col *= 1.0 - 0.28 * rim * smoothstep(0.3, -0.6, facing);
-      col += vec3(0.92, 0.95, 1.0) * 0.55 * rim * pow(max(facing, 0.0), 3.0);
-      vec2 toGlint = (suv - uDrop.xy) * uWetAspect - LIGHT * uDrop.z * 0.42;
-      col += 0.12 * water * smoothstep(uDrop.z * 0.2, 0.0, length(toGlint * vec2(1.0, 1.6)));
+      // (no shading on the edge: a highlight and a glint read as shine, and darkening the side
+      // turned from the light laid a dark band along the wave's front, which always faces down)
     }
   }
   // the canvas keeps straight colour
@@ -390,7 +412,7 @@ export function createLiquid(
     .catch(() => {});
 
   // ---- the label beside the drop: "hold" on a computer, "tap" on a touch screen
-  const tip = hero.querySelector<HTMLElement>('[data-liquid-tip]');
+  const tip = INTERACTIVE ? hero.querySelector<HTMLElement>('[data-liquid-tip]') : null;
   const tipText = tip?.firstElementChild as HTMLElement | null;
   if (tipText) tipText.textContent = finePointer ? 'Hold to reveal' : 'Tap to reveal';
   let tried = false;
@@ -428,48 +450,50 @@ export function createLiquid(
   const aim = { x: 0.5, y: 0.5 };
   const drop = { x: 0.5, y: 0.5, px: 0.5, py: 0.5, amount: 0, r: 0 };
   let hovering = false, held = false, tapUntil = -1, lastWet = -Infinity, lastType = '';
-  // ---- the wave: how long since the last one, and how far the one running has got
+  // ---- the wave: how long since the last one, how far the one running has got, and its patches
   const waves = !reduced;
-  let waveClock = WAVE_EVERY - WAVE_FIRST, waveT = -1, waveFrom = 1, waved = false;
+  let waveClock = WAVE_EVERY - WAVE_FIRST, waveT = -1, waveFrom = 1, waveSeed = 0, waved = false;
   const interactive = (t: EventTarget | null) => t instanceof Element && !!t.closest('a, button, input, textarea, select, [data-peek]');
   const toUv = (e: MouseEvent) => {
     const b = canvas.getBoundingClientRect();
     aim.x = (e.clientX - b.left) / b.width;
     aim.y = 1 - (e.clientY - b.top) / b.height;
   };
-  hero.addEventListener(
-    'pointermove',
-    (e) => {
+  if (INTERACTIVE) {
+    hero.addEventListener(
+      'pointermove',
+      (e) => {
+        if (e.pointerType === 'touch') return;
+        toUv(e);
+        hovering = true;
+      },
+      { passive: true },
+    );
+    hero.addEventListener('pointerleave', (e) => {
       if (e.pointerType === 'touch') return;
+      hovering = false;
+      held = false;
+    });
+    hero.addEventListener('pointerdown', (e) => {
+      lastType = e.pointerType;
+      if (e.pointerType === 'touch' || e.button !== 0 || interactive(e.target)) return;
+      held = true;
+      waveClock = 0; // someone is trying it: the next wave can wait
+      markTried();
+    });
+    const release = () => (held = false);
+    addEventListener('pointerup', release);
+    addEventListener('pointercancel', release);
+    addEventListener('blur', release);
+    // a tap drops water where it lands (a click, so a swipe that scrolls the page drops nothing)
+    hero.addEventListener('click', (e) => {
+      if (lastType !== 'touch' || interactive(e.target)) return;
       toUv(e);
-      hovering = true;
-    },
-    { passive: true },
-  );
-  hero.addEventListener('pointerleave', (e) => {
-    if (e.pointerType === 'touch') return;
-    hovering = false;
-    held = false;
-  });
-  hero.addEventListener('pointerdown', (e) => {
-    lastType = e.pointerType;
-    if (e.pointerType === 'touch' || e.button !== 0 || interactive(e.target)) return;
-    held = true;
-    waveClock = 0; // someone is trying it: the next wave can wait
-    markTried();
-  });
-  const release = () => (held = false);
-  addEventListener('pointerup', release);
-  addEventListener('pointercancel', release);
-  addEventListener('blur', release);
-  // a tap drops water where it lands (a click, so a swipe that scrolls the page drops nothing)
-  hero.addEventListener('click', (e) => {
-    if (lastType !== 'touch' || interactive(e.target)) return;
-    toUv(e);
-    tapUntil = gsap.ticker.time + 0.9;
-    waveClock = 0; // someone is trying it: the next wave can wait
-    markTried();
-  });
+      tapUntil = gsap.ticker.time + 0.9;
+      waveClock = 0; // someone is trying it: the next wave can wait
+      markTried();
+    });
+  }
 
   // the top of the head, and a point on the face beside an eye (for the label), in uv on the
   // canvas as the portrait stands now
@@ -526,12 +550,13 @@ export function createLiquid(
           if (waveClock >= WAVE_EVERY) {
             waveClock = 0;
             waveT = 0;
-            waveFrom = Math.min(1.1, headTop() + 0.06);
+            waveFrom = headTop() + WAVE_LEAD;
+            waveSeed = Math.random() * 40; // each wave comes in its own patches
           }
         } else if ((waveT += dt / WAVE_TIME) >= 1) {
           waveT = -1;
           // after the first one, on a touch screen, the label: tap to do it yourself
-          if (!waved && !finePointer) {
+          if (INTERACTIVE && !waved && !finePointer) {
             waved = true;
             const at = face();
             Object.assign(tipAt, { x: at.x, y: at.y, until: time + 2.8 });
@@ -561,11 +586,11 @@ export function createLiquid(
 
       // the label: on a computer once the drop has been on the person for a moment (until the
       // button has been held), on a touch screen after the first wave (until the first tap)
-      if (finePointer) {
+      if (tip && finePointer) {
         const over = active && hovering && !held && !tried && onPerson(drop.x, drop.y, scale, offsetY);
         restFor = over ? restFor + dt : 0;
         showTip(over && restFor > TIP_AFTER, drop.x, drop.y, drop.r, time);
-      } else showTip(!tried && time < tipAt.until && out < 0.06, tipAt.x, tipAt.y, RADIUS * scale, time);
+      } else if (tip) showTip(!tried && time < tipAt.until && out < 0.06, tipAt.x, tipAt.y, RADIUS * scale, time);
 
       // once the glass is dry there is nothing to update
       if (time - lastWet > DRY || !targets.length) {
@@ -592,8 +617,7 @@ export function createLiquid(
       gl.uniform1f(loc(wetProg, 'uKeep'), keep);
       gl.uniform1f(loc(wetProg, 'uSpread'), reduced ? 0 : 1 - Math.pow(1 - SPREAD, steps));
       gl.uniform1f(loc(wetProg, 'uDrip'), reduced ? 0 : DRIP * steps);
-      gl.uniform3f(loc(wetProg, 'uWave'), waveAt, WAVE_BAND, waveT < 0 ? 0 : 1);
-      gl.uniform1f(loc(wetProg, 'uTime'), time);
+      gl.uniform4f(loc(wetProg, 'uWave'), waveAt, WAVE_BAND, waveT < 0 ? 0 : 1, waveSeed);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       cur = 1 - cur;
       // unit 1 now holds the fresh map, for the photo and the tiles
@@ -621,7 +645,6 @@ export function createLiquid(
       gl.uniform2f(loc(photoProg, 'uTurn'), turnX, turnY);
       gl.uniform2f(loc(photoProg, 'uOffset'), 0, offsetY);
       gl.uniform1f(loc(photoProg, 'uScale'), scale);
-      gl.uniform3f(loc(photoProg, 'uDrop'), drop.x, drop.y, drop.r);
       gl.uniform1f(loc(photoProg, 'uShow'), show);
       setWet(photoProg, gsap.ticker.time);
       gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, 0);
