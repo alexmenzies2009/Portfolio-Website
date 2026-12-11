@@ -5,7 +5,7 @@ import { rm } from 'node:fs/promises';
 // Test and backup pages are for local use only (npm run dev). They are taken out of the finished
 // build, so no host ever publishes them (this works on Vercel, Netlify or anywhere else).
 // Add any new test page here.
-const LOCAL_ONLY = ['test', 'testv2', 'liquid', 'backup', 'backup-strip', 'backup-ring', 'classic', 'work-classic', 'bento'];
+const LOCAL_ONLY = ['test', 'testv2', 'liquid', 'lines', 'backup', 'backup-strip', 'backup-ring', 'classic', 'work-classic', 'work-v1', 'playground-classic', 'bento'];
 const localOnly = {
   name: 'local-only-pages',
   hooks: {
@@ -15,10 +15,9 @@ const localOnly = {
   },
 };
 
-// Set SITE_URL (e.g. https://alexmenzies.be) when you have a domain. It is used for
-// canonical links and social-share (Open Graph) image URLs. Without it the site still
-// builds and works; those tags are simply left out.
-const site = process.env.SITE_URL || undefined;
+// Where the site is online: for canonical links and social-share (Open Graph) image URLs. With a domain
+// of your own, change it here or set SITE_URL (e.g. https://alexmenzies.be).
+const site = process.env.SITE_URL || 'https://alexmenzies.vercel.app';
 
 // https://astro.build/config
 export default defineConfig({

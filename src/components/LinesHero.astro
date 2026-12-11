@@ -1,0 +1,141 @@
+---
+// The top of the home page: Alex's portrait and name engraved in rings that run out from the logo;
+// waves bring in projects in between (src/scripts/lines.ts, as on every page: LinesHead.astro).
+import { getImage } from 'astro:assets';
+import LinesShows from './LinesShows.astro';
+import { getWork } from '../lib/work';
+import { site, about } from '../data/site';
+
+const sceneSrc = (await getImage({ src: about.scene, width: about.scene.width, format: 'webp', quality: 80 })).src;
+
+// The projects the waves bring in (dark pictures with one strong subject work best). `at`: the spot in
+// the cover that lands where Alex's face is (0 to 1, across and down), and the cover's height against
+// the height of Alex's head.
+const picks: { slug: string; at: [number, number, number] }[] = [
+  { slug: 'spacecat', at: [0.52, 0.36, 2.1] },
+  { slug: 'astroflame', at: [0.47, 0.42, 1.9] },
+  { slug: 'the-joker', at: [0.5, 0.5, 1.55] },
+  { slug: 'neon-rider', at: [0.46, 0.345, 2.42] },
+  { slug: 'f1', at: [0.5, 0.45, 1.7] },
+];
+const work = await getWork();
+const shows = (
+  await Promise.all(
+    picks.map(async ({ slug, at }) => {
+      const p = work.find((w) => w.id === slug);
+      return p && { at, src: (await getImage({ src: p.data.cover, width: 1000, format: 'webp', quality: 74 })).src, title: p.data.title, href: `/work/${slug}/`, accent: p.data.accent ?? '' };
+    }),
+  )
+).filter((s) => s !== undefined);
+---
+
+<section class="ln" data-lines data-photo={sceneSrc} data-shows={JSON.stringify([{ src: sceneSrc, at: about.face }, ...shows.map(({ src, at }) => ({ src, at }))])}>
+  <h1 class="sr-only">{site.name} — graphic designer based in Brussels</h1>
+  <noscript><img class="ln__photo" src={sceneSrc} alt="" /></noscript>
+  <canvas class="ln__canvas" data-lines-canvas aria-hidden="true"></canvas>
+  {/* the script draws the name in this box; without it, this is the name */}
+  <p class="ln__name" data-lines-name aria-hidden="true"><span>Alex</span> <span>Menzies</span></p>
+  <div class="ln__base wrap mono">
+    <p class="ln__role">Graphic designer</p>
+    <span class="ln__where">{site.locationShort} — <span data-clock="short">--:--</span></span>
+    <LinesShows shows={shows.map((s, i) => ({ title: s.title, at: i + 1, href: s.href, tint: s.accent }))} />
+  </div>
+</section>
+
+<script>
+  import { initLines } from '../scripts/lines';
+  initLines();
+</script>
+
+<style>
+  .ln {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-rows: 1fr auto auto;
+    min-height: 100svh;
+    overflow: clip;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .ln__canvas {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: 100%;
+    height: 100%;
+  }
+  .ln__name {
+    grid-row: 2;
+    height: calc((100vw - 2 * var(--gutter)) / 8.3);
+    margin-inline: var(--gutter);
+    font-size: calc((100vw - 2 * var(--gutter)) / 6.3);
+    font-weight: 900;
+    font-stretch: 75%;
+    line-height: 0.74;
+    letter-spacing: -0.02em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  html.js .ln:not(:global(.is-plain)) .ln__name {
+    visibility: hidden;
+  }
+  /* no WebGL or no JavaScript: the picture behind the name */
+  .ln :global(.ln__photo) {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 40%;
+    mask-image: linear-gradient(to bottom, #000 60%, transparent 95%);
+  }
+  .ln__base {
+    grid-row: 3;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: baseline;
+    gap: 1rem;
+    padding-block: clamp(0.9rem, 1.8vw, 1.6rem);
+    color: var(--fg-2);
+    font-variant-numeric: tabular-nums;
+  }
+  /* it comes as the rings get there (under the intro it is there already; not a `data-reveal`: the
+     first time the browser fades text as a layer it may stall, right in the opening) */
+  .ln__base > * {
+    transition: color 0.9s var(--ease-out) 0.55s;
+  }
+  :global(html.js:not(.is-ready)) .ln__base > * {
+    color: transparent;
+    transition: none;
+  }
+  /* what Alex is: the second thing to be read, after the name */
+  .ln__role {
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: clamp(1.5rem, 0.6rem + 2.3vw, 3.4rem);
+    font-stretch: 100%;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.04em;
+    text-transform: none;
+    white-space: nowrap;
+  }
+  @media (max-width: 640px) {
+    .ln__name {
+      height: 53vw;
+      font-size: calc((100vw - 2 * var(--gutter)) / 3.4);
+    }
+    .ln__name span {
+      display: block;
+    }
+    .ln__base {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .ln__where {
+      display: none;
+    }
+  }
+</style>

@@ -1,0 +1,197 @@
+---
+// The top of every page but the home page (which has LinesHero.astro): a title in letters as large as
+// fit, drawn by rings that run out from the logo (src/scripts/lines.ts). Under it a row for what else
+// there is to say (the default slot: its first, middle and last thing).
+//
+// No picture: Alex had them taken off. Only the pages kept as backups still have some:
+//   shows     in the middle of the screen, like the home page's: waves bring in one after another, in
+//             turn with the first (with `round`: one after the other)
+//   hung      one that hangs in a place of its own (slot "picture", .lh__pic with an img in it)
+//   next      this is the next project, at the end of a project page (/work-v1/<project>/)
+//
+// Without the script (or WebGL): plain type, and the picture itself.
+import type { Show } from '../scripts/lines';
+
+interface Props {
+  /** The title. A word may be broken at a | where the screen is too narrow for it. */
+  title: string;
+  /** what it is for screen readers, if not the same */
+  label?: string;
+  size?: 'full' | 'short';
+  /** on how many lines it may be set at the most */
+  most?: number;
+  shows?: Show[];
+  round?: boolean;
+  /** without WebGL: the picture behind the title */
+  photo?: string;
+  hung?: boolean;
+  next?: boolean;
+}
+const { title, label = title.replaceAll('|', ''), size = 'full', most = 2, shows = [], round = false, photo, hung = false, next = false } = Astro.props;
+---
+
+<section class:list={['lh', `lh--${size}`, hung && 'lh--hung', next && 'lh--next']} data-lines data-title={title} data-shows={JSON.stringify(shows)} data-round={round ? '' : undefined} data-photo={photo} data-next={next ? '' : undefined}>
+  {!next && <h1 class="sr-only">{label}</h1>}
+  {photo && <noscript><img class="ln__photo" src={photo} alt="" /></noscript>}
+  <canvas class="lh__canvas" data-lines-canvas aria-hidden="true"></canvas>
+  {hung && <div class="lh__hang"><slot name="picture" /></div>}
+  {/* the script draws the title in this box; without it, this is the title */}
+  <p class="lh__name" data-lines-name={most} aria-hidden="true" style={`--len:${title.length}`}>{title.replaceAll('|', '')}</p>
+  <div class="lh__base wrap"><slot /></div>
+  <slot name="over" />
+</section>
+
+<script>
+  import { initLines } from '../scripts/lines';
+  initLines();
+</script>
+
+<style>
+  .lh {
+    --u: calc(100vw - 2 * var(--gutter));
+    --name: min(var(--u) / 7, 25svh);
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    min-height: 100svh;
+    overflow: clip;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .lh--short {
+    min-height: 0;
+    padding-top: calc(var(--header-h) + clamp(2.5rem, 9svh, 6.5rem));
+  }
+  .lh__canvas {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: 100%;
+    height: 100%;
+  }
+  .lh__name {
+    grid-row: 2;
+    display: grid;
+    align-content: end;
+    min-height: calc(var(--name));
+    margin-inline: var(--gutter);
+    font-size: min(var(--u) / (var(--len) * 0.5), var(--name) * 1.3);
+    font-weight: 900;
+    font-stretch: 75%;
+    line-height: 0.74;
+    letter-spacing: -0.02em;
+    text-transform: uppercase;
+  }
+  html.js .lh:not(:global(.is-plain)) .lh__name {
+    visibility: hidden;
+  }
+  /* no WebGL or no JavaScript: the picture behind the title */
+  .lh :global(.ln__photo) {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 40%;
+    mask-image: linear-gradient(to bottom, #000 60%, transparent 95%);
+  }
+
+  /* ---------- the row under it ---------- */
+  .lh__base {
+    grid-row: 3;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: baseline;
+    gap: 1rem clamp(1rem, 3vw, 3rem);
+    padding-block: clamp(0.9rem, 1.8vw, 1.6rem);
+    color: var(--fg-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .lh__base > :global(:last-child:not(:first-child)) {
+    grid-column: -2 / -1;
+    justify-self: end;
+  }
+  /* it comes as the rings get there (under the intro it is there already; not a data-reveal: the
+     first time the browser fades text as a layer it may stall, right in the opening) */
+  .lh__base > :global(*) {
+    transition: color 0.9s var(--ease-out) 0.55s;
+  }
+  :global(html.js:not(.is-ready)) .lh__base > :global(*) {
+    color: transparent;
+    transition: none;
+  }
+  /* its first thing, large: what the page is about */
+  .lh__base :global(.lh__lead) {
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: clamp(1.15rem, 0.8rem + 1.1vw, 2.1rem);
+    font-weight: 600;
+    line-height: 1.12;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+  .lh__base :global(a) {
+    transition: color 0.35s var(--ease-out);
+  }
+
+  /* ---------- a picture in a place of its own ---------- */
+  .lh--hung {
+    --name: min(var(--u) / 7.6, 17svh);
+    padding-top: var(--header-h);
+  }
+  .lh__hang {
+    grid-row: 1;
+    container-type: size;
+    display: grid;
+    place-items: center;
+    min-height: 0;
+    margin: 0.25rem var(--gutter) clamp(1.5rem, 3.2svh, 2.5rem);
+  }
+  .lh__hang :global(.lh__pic) {
+    display: block;
+    width: min(100cqw, 100cqh * var(--ar));
+    aspect-ratio: var(--ar);
+    overflow: clip;
+    border-radius: var(--radius);
+  }
+  .lh__hang :global(.lh__pic img) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  /* drawn by the script */
+  :global(html.js) .lh:not(:global(.is-plain)) .lh__hang :global(.lh__pic img) {
+    opacity: 0;
+  }
+
+  @media (max-width: 760px) {
+    .lh {
+      --name: 47vw;
+    }
+    .lh--short {
+      padding-top: calc(var(--header-h) + 2rem);
+    }
+    .lh--hung {
+      --name: 40vw;
+      min-height: 0;
+      padding-top: calc(var(--header-h) + 0.5rem);
+    }
+    .lh__hang {
+      container-type: inline-size;
+      margin-bottom: 2.25rem;
+    }
+    .lh__hang :global(.lh__pic) {
+      width: min(100cqw, 58svh * var(--ar));
+    }
+    .lh__base {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .lh__base :global(.lh__mid) {
+      display: none;
+    }
+  }
+</style>

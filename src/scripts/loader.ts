@@ -1,16 +1,32 @@
-// The intro: a print proof (markup in Base.astro, motion in global.css under "intro"). It plays on
-// arrival and on reload, not between pages. Its motion is all CSS, so it starts with the first paint
-// and stays smooth while the page loads behind it; this file only decides when it leaves: once it
-// has played through and the fonts are in, so the page behind is never shown half-dressed.
+// When the intro leaves. It plays on arrival and on reload, not between pages, and runs by itself while
+// the page loads behind it (Intro.astro). Once the fonts are in, the page starts; once it says that
+// what it shows first is ready (`window.intro.ready()`, in lines.ts or app.ts), the intro is told to
+// leave, and says itself when the page may be seen.
 //
-// Leaving, a window opens from the crop marks out past the screen's edges and the page behind grows
-// into place through it (each top-level part of #main is scaled from the screen's centre). The page
-// starts first and the zoom comes after: a page measured while it is scaled would keep the wrong
-// sizes (fitted type, scroll positions) after the zoom ends.
+// The old home pages keep the one before it, a print proof (IntroProof.astro, motion in global.css
+// under "intro"): a window opens from its crop marks out past the screen's edges and the page behind
+// grows into place through it (each top-level part of #main is scaled from the screen's centre). There
+// the page starts first and the zoom comes after: a page measured while it is scaled would keep the
+// wrong sizes (fitted type, scroll positions) after the zoom ends.
 import { lockScroll } from './motion';
 
+declare global {
+  interface Window {
+    /** the intro (Intro.astro) */
+    intro?: {
+      /** what the page shows first is ready (the page says so itself) */
+      ready(): void;
+      isReady: Promise<void>;
+      /** it is to leave; `done` once the page may be seen */
+      leave(done: () => void): void;
+      /** it is over: it goes */
+      end(): void;
+    };
+  }
+}
+
 const html = document.documentElement;
-/** Earliest start of the page, in ms from the start of the page load: the plates are in register. */
+/** The print proof: earliest start of the page, in ms from the start of the page load. */
 const PLAYED = 1550;
 /** A font that never arrives holds the intro no longer than this. */
 const FONT_WAIT = 1500;
@@ -21,6 +37,9 @@ const SAFETY = 7000;
 const HEAD_START = 250;
 /** Leaving takes this long at most (global.css: 0.1s delay + 1.1s); past it, end anyway. */
 const LEAVE = 1500;
+/** The intro: the page starts no earlier than this, and what it shows first may then take this long
+ * to be ready. */
+const OWN = 900, OWN_WAIT = 2500;
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, Math.max(0, ms)));
 
@@ -52,6 +71,7 @@ export function runLoader(start: (started: () => void) => void, done: () => void
       el.removeAttribute('data-intro-zoom');
       el.style.removeProperty('transform-origin');
     });
+    window.intro?.end();
     lockScroll(false);
     done();
   };
@@ -71,8 +91,10 @@ export function runLoader(start: (started: () => void) => void, done: () => void
 
   lockScroll(true);
   const fonts = document.fonts ? Promise.race([document.fonts.ready, wait(FONT_WAIT)]) : Promise.resolve();
-  Promise.all([fonts, wait(PLAYED - performance.now())]).then(() => {
+  const own = window.intro;
+  Promise.all([fonts, wait((own ? OWN : PLAYED) - performance.now())]).then(() => {
     if (finished) return;
+    if (own) return begin(() => Promise.race([own.isReady, wait(OWN_WAIT)]).then(() => !finished && own.leave(finish)));
     // the window opens a while after the page starts, so what the page measures straight after
     // starting (once its fonts report in, say) is measured unscaled
     begin(() => setTimeout(() => requestAnimationFrame(leave), HEAD_START));

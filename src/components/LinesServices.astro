@@ -1,0 +1,232 @@
+---
+// What Alex does (the home page, /about/): four names, each a link to its projects. Plain on purpose;
+// the hairlines between them give a little when the pointer crosses them (src/scripts/strings.ts), and
+// between the name the pointer is on and its count a few of its projects unfold, as narrow strips that
+// stretch (src/scripts/stretch.ts; `peek` in site.ts). Where nothing hovers they stand under the names.
+import { Image } from 'astro:assets';
+import Arrow from './Arrow.astro';
+import { getWork } from '../lib/work';
+import { services } from '../data/site';
+
+const work = await getWork();
+const count = (tag: string) => work.filter((p) => p.data.tags.includes(tag)).length;
+const list = services.map((s) => ({
+  ...s,
+  shots: s.peek.flatMap(([slug, x = 0.5, y = 0.5]) => {
+    const p = work.find((w) => w.id === slug);
+    return p ? [{ id: p.id, ...p.data, x: Math.min(0.66, Math.max(0.34, x)), y }] : [];
+  }),
+}));
+---
+
+<section class="sv wrap" data-services>
+  <h2 class="sr-only">Services</h2>
+  <ul class="sv__list" data-strings>
+    {list.map(({ name, filter, shots }) => (
+      <li class="sv__item">
+        <a class="sv__link" href={`/work/?filter=${encodeURIComponent(filter)}`}>
+          <span class="sv__name" data-split="chars">{name}</span>
+          <span class="sv__more mono">
+            <span data-says>{count(filter)} projects</span>
+            <Arrow class="sv__arrow" />
+          </span>
+        </a>
+        <span class="sv__peek" data-peek>
+          {shots.map((p) => (
+            <a class="sv__shot" href={`/work/${p.id}/`} aria-label={p.title} data-title={p.title} data-stretch-frame data-ripple style={`--x:${p.x};--y:${(p.y * 100).toFixed(0)}%`}>
+              <Image src={p.cover} alt="" widths={[320, 480, 720]} sizes="(min-width: 1500px) 480px, 320px" quality={76} loading="lazy" />
+            </a>
+          ))}
+        </span>
+      </li>
+    ))}
+  </ul>
+</section>
+
+<script>
+  import { lenis, reduced } from '../scripts/motion';
+  import { stretch, whenStarted } from '../scripts/stretch';
+
+  const wide = matchMedia('(hover: hover) and (pointer: fine) and (min-width: 901px)');
+
+  document.querySelectorAll<HTMLElement>('[data-services]').forEach((section) => {
+    // the pictures come a little before the section does: they are to be there when they unfold
+    new IntersectionObserver(
+      ([e], io) => {
+        if (!e.isIntersecting) return;
+        io.disconnect();
+        section.querySelectorAll('img').forEach((img) => (img.loading = 'eager'));
+      },
+      { rootMargin: '60% 0px' },
+    ).observe(section);
+    if (reduced) return;
+
+    whenStarted(() =>
+      section.querySelectorAll<HTMLElement>('.sv__item').forEach((item) => {
+        const peek = item.querySelector<HTMLElement>('[data-peek]');
+        const says = item.querySelector<HTMLElement>('[data-says]');
+        if (!peek || !says) return;
+        const strips = stretch(peek, {
+          more: 2.4,
+          spine: 0,
+          seen: !wide.matches,
+          random: false,
+          stagger: wide.matches ? 0.035 : 0.06,
+          window: true,
+          spring: wide.matches ? { k: 110, c: 13.5 } : { k: 46, c: 10 },
+        });
+        strips.start(true);
+
+        // (not while the page is scrolled under the pointer)
+        let waiting = 0;
+        const look = () => {
+          clearTimeout(waiting);
+          const on = wide.matches && item.matches(':hover, :has(:focus-visible)');
+          if (!on) return wide.matches && strips.fold();
+          if (Math.abs(lenis?.velocity ?? 0) > 2) return (waiting = window.setTimeout(look, 90));
+          strips.unfold();
+        };
+        for (const type of ['pointerenter', 'pointerleave', 'focusin', 'focusout']) item.addEventListener(type, () => requestAnimationFrame(look));
+        wide.addEventListener('change', () => (wide.matches ? strips.fold() : strips.unfold()));
+
+        // the strip under the pointer says which project it is
+        const plain = says.textContent ?? '';
+        const tell = (e: Event) => {
+          const shot = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-title]') : null;
+          const text = (wide.matches && shot?.dataset.title) || plain;
+          if (says.textContent !== text) says.textContent = text;
+        };
+        item.addEventListener('pointerover', tell);
+        item.addEventListener('focusin', tell);
+        item.addEventListener('pointerleave', () => (says.textContent = plain));
+      }),
+    );
+  });
+</script>
+
+<style>
+  .sv {
+    --size: clamp(3.1rem, 0.6rem + 9.2vw, 12.5rem);
+    --pad: clamp(1.15rem, 2.1vw, 2.5rem);
+    overflow-x: clip;
+  }
+  .sv__list {
+    position: relative;
+  }
+  .sv__item {
+    position: relative;
+    border-top: 1px solid var(--line-2);
+  }
+  .sv__item:last-child {
+    border-bottom: 1px solid var(--line-2);
+  }
+  .sv__link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+    padding-block: var(--pad);
+    outline-offset: -2px;
+    transition: color 0.35s var(--ease-out);
+  }
+  .sv__name {
+    font-size: var(--size);
+    font-weight: 900;
+    font-stretch: 75%;
+    line-height: 0.76;
+    letter-spacing: -0.02em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    transition: transform 0.6s var(--ease-out);
+  }
+  .sv__more {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.9em;
+    color: var(--fg-2);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    transition: color 0.35s var(--ease-out);
+  }
+  .sv__more :global(.sv__arrow) {
+    width: 0.95em;
+    height: 0.95em;
+    transition: transform 0.5s var(--ease-out);
+  }
+
+  /* ---------- a few of its projects ---------- */
+  .sv__peek {
+    display: flex;
+    gap: 4px;
+    height: clamp(5.5rem, 25vw, 10rem);
+    margin-bottom: var(--pad);
+  }
+  /* (a window onto its picture, which is wider) */
+  .sv__shot {
+    --wide: 3.4;
+    position: relative;
+    isolation: isolate;
+    flex: 1 1 0;
+    overflow: clip;
+    background: var(--surface);
+  }
+  .sv__shot :global(img) {
+    position: absolute;
+    top: 0;
+    left: calc(50% - var(--x) * var(--wide) * 100%);
+    width: calc(var(--wide) * 100%);
+    max-width: none;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% var(--y);
+  }
+
+  /* the one the pointer is on stays lit, the others step back */
+  @media (hover: hover) and (pointer: fine) {
+    .sv__list:has(.sv__item:hover) .sv__item:not(:hover) .sv__link {
+      color: #2b2b2d;
+    }
+    .sv__list:has(.sv__item:hover) .sv__item:not(:hover) .sv__more {
+      color: #3a3a3c;
+    }
+    .sv__item:hover .sv__name {
+      transform: translateX(clamp(0.5rem, 1.3vw, 1.75rem));
+      animation: plates 0.8s var(--ease-out);
+    }
+    .sv__item:hover .sv__more {
+      color: var(--fg);
+    }
+    .sv__item:hover :global(.sv__arrow) {
+      transform: translate(0.25em, -0.25em);
+    }
+  }
+  @media (hover: hover) and (pointer: fine) and (min-width: 901px) {
+    /* from hairline to hairline, between the longest name and the count */
+    .sv__peek {
+      position: absolute;
+      inset: 1px 11.75rem 0 calc(var(--size) * 4.72);
+      height: auto;
+      margin: 0;
+      pointer-events: none;
+    }
+    .sv__shot {
+      pointer-events: auto;
+    }
+    /* (without the script, or with reduced motion) */
+    .sv__peek:not(:global(.is-stretch)) {
+      opacity: 0;
+      transition: opacity 0.35s var(--ease-out);
+    }
+    .sv__item:is(:hover, :focus-within) .sv__peek:not(:global(.is-stretch)) {
+      opacity: 1;
+    }
+    .sv__item:not(:hover, :focus-within) .sv__peek:not(:global(.is-stretch)) .sv__shot {
+      pointer-events: none;
+    }
+  }
+  @media (min-width: 901px) and (max-width: 1180px) {
+    .sv__shot:nth-child(n + 4) {
+      display: none;
+    }
+  }
+</style>

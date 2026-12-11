@@ -1,9 +1,7 @@
 ---
-// A project page, as a bento grid (the earlier layout is kept at /work-classic/<project>/).
-// Everything about the project sits in tiles of one grid: title, cover, story, tools, colour, the
-// images, the link or film, the next project. The tiles are laid out in justified rows: each row's
-// tiles share one height and fill the width exactly, so pictures keep their proportions (nothing is
-// cropped much and nothing is shown huge), and the text tiles stretch to close the gaps.
+// A project page: the whole project is a shelf of strips, as on the home page (src/scripts/shelf.ts): what
+// it was about, its pictures, the next project. Scrolling opens them one after another. (The page before
+// this one is kept at /work-v1/<project>/.)
 import { Image, getImage } from 'astro:assets';
 import { render } from 'astro:content';
 import type { ImageMetadata } from 'astro';
@@ -20,7 +18,7 @@ interface Props {
   entry: Project;
 }
 const { entry } = Astro.props;
-const { title, tagline, category, tools, cover, gallery, link, video, accent, number } = entry.data;
+const { title, tagline, category, tags, tools, cover, gallery, link, video, accent, number } = entry.data;
 const { Content } = await render(entry);
 
 const all = await getWork();
@@ -28,13 +26,13 @@ const here = all.findIndex((p) => p.id === entry.id);
 const next = all[(here + 1) % all.length];
 const prev = all[(here - 1 + all.length) % all.length];
 const pad = (n: number) => String(n).padStart(2, '0');
-const hex = (accent ?? '#edeae4').toUpperCase();
+const hex = accent?.toUpperCase();
 
-// the tools, with their logo where the Stack page has one (else their initials)
+// the tools, with their logo where the Stack page has one
 const icons = import.meta.glob<string>('../../assets/stack/*.svg', { query: '?raw', import: 'default', eager: true });
 const toolList = tools.map((name) => {
   const hit = stack.find((s) => s.name.toLowerCase() === name.toLowerCase());
-  return { name, svg: hit ? (icons[`../../assets/stack/${hit.icon}.svg`] ?? '') : '', initials: name.replace(/[^A-Za-z ]/g, '').split(' ').map((w) => w[0]).join('').slice(0, 2) };
+  return { name, svg: hit ? (icons[`../../assets/stack/${hit.icon}.svg`] ?? '') : '' };
 });
 
 const embed = video
@@ -43,332 +41,125 @@ const embed = video
     : `https://player.vimeo.com/video/${video.id}?muted=1&autoplay=1&autopause=0&loop=1&dnt=1`
   : null;
 
-// ---------- the tiles ----------
-type Shot = { img: ImageMetadata; n: number; full: string };
-type Kind = 'title' | 'img' | 'about' | 'tools' | 'colour' | 'link' | 'video';
-type Tile = { kind: Kind; ar: number; flex: boolean; wide: boolean; shot?: Shot };
-const shots: Shot[] = await Promise.all(
-  [cover, ...gallery].map(async (img, n) => ({ img, n, full: (await getImage({ src: img, width: Math.min(img.width, 2560), format: 'webp', quality: 84 })).src })),
-);
-const total = shots.length;
-const alt = (n: number) => `${title} — ${category}, image ${n + 1} of ${total}`;
-const clampAr = (ar: number) => Math.min(2.4, Math.max(0.62, ar));
-const pic = (shot: Shot): Tile => {
-  const ar = clampAr(shot.img.width / shot.img.height);
-  return { kind: 'img', ar, flex: false, wide: ar >= 1.15, shot };
-};
-const info = (kind: Kind, ar: number, wide = false): Tile => ({ kind, ar, flex: true, wide });
-
-// the order the tiles are read in: who and what first, then the pictures with the facts between
-// them. One text tile is always kept for the very end, so the last row can always close its gap.
-const pics = shots.slice(1).map(pic);
-const extras: Tile[] = [info('tools', 0.9)];
-if (link) extras.push(info('link', 0.8));
-const last = info('colour', 0.78);
-const seq: Tile[] = [info('title', 1.45, true), pic(shots[0]), info('about', 1.15, true)];
-pics.forEach((p, i) => {
-  seq.push(p);
-  if (extras.length && i % 2 === 0) seq.push(extras.shift()!);
-});
-seq.push(...extras);
-if (embed) seq.push({ kind: 'video', ar: 16 / 9, flex: false, wide: true });
-seq.push(last);
-
-// justified rows: a row is full once its proportions add up to about three screens' worth of
-// width per height (so a row is roughly a third as tall as it is wide); a short last row lets its
-// text tiles grow instead of leaving a gap
-const TARGET = 3.3;
-const rows: Tile[][] = [];
-let row: Tile[] = [];
-let sum = 0;
-for (const t of seq) {
-  row.push(t);
-  sum += t.ar;
-  if (sum >= TARGET * 0.86 || row.length === 4) {
-    rows.push(row);
-    row = [];
-    sum = 0;
-  }
-}
-if (row.length) {
-  // a single leftover tile joins the row above rather than taking a whole row to itself
-  if (row.length === 1 && rows.length && rows[rows.length - 1].length < 4) rows[rows.length - 1].push(row[0]);
-  else rows.push(row);
-}
-// a text tile alone in a row stays a slim band instead of a huge block
-for (const r of rows) if (r.length === 1 && r[0].flex) r[0].ar = Math.max(r[0].ar, 4.4);
-for (const r of rows) {
-  const s = r.reduce((a, t) => a + t.ar, 0);
-  const flex = r.filter((t) => t.flex);
-  if (s < TARGET * 0.86 && flex.length) {
-    const grow = (TARGET - s) / flex.length;
-    flex.forEach((t) => (t.ar += grow));
-  }
-}
-// phones: two columns. Wide tiles take both; the others go in pairs, in reading order (a pair's
-// second tile moves up past any wide tile in between), and both tiles of a pair share one shape so
-// their edges line up. An odd one out at the end takes the whole width instead of standing alone.
-type Phone = { order: number; ratio?: number; full: boolean };
-const phone = new Map<Tile, Phone>();
-{
-  const flat = rows.flat();
-  const spans = (t: Tile) => t.wide || t.kind === 'video';
-  const halves = flat.filter((t) => !spans(t));
-  const partner = new Map<Tile, Tile>();
-  for (let i = 0; i + 1 < halves.length; i += 2) {
-    partner.set(halves[i], halves[i + 1]);
-    partner.set(halves[i + 1], halves[i]);
-  }
-  // a picture keeps close to its own shape; text tiles take a calm portrait shape
-  const own = (t: Tile) => (t.kind === 'img' ? t.ar : 0.85);
-  const pairRatio = (a: Tile, b: Tile) => {
-    const pics = [a, b].filter((t) => t.kind === 'img');
-    const r = pics.length === 2 ? (own(a) + own(b)) / 2 : pics.length === 1 ? Math.min(1, Math.max(0.75, own(pics[0]))) : 0.85;
-    return Math.min(1.1, Math.max(0.7, r));
-  };
-  let order = 0;
-  for (const t of flat) {
-    if (phone.has(t)) continue;
-    const mate = partner.get(t);
-    if (mate) {
-      const ratio = pairRatio(t, mate);
-      phone.set(t, { order: order++, ratio, full: false });
-      phone.set(mate, { order: order++, ratio, full: false });
-    } else phone.set(t, { order: order++, full: !spans(t) });
-  }
-}
-const phoneStyle = (t: Tile) => {
-  const p = phone.get(t)!;
-  return `;--po:${p.order}${p.ratio ? `;--pr:${p.ratio.toFixed(3)}` : ''}`;
-};
-
-let delay = 0.15;
-const nextDelay = () => (delay = Math.min(delay + 0.07, 0.6)).toFixed(2);
+const full = async (img: ImageMetadata) => (await getImage({ src: img, width: Math.min(img.width, 2560), format: 'webp', quality: 84 })).src;
+const pictures = await Promise.all([cover, ...gallery].map(async (img, i) => ({ img, large: await full(img), alt: `${title} — ${category}, image ${i + 1} of ${gallery.length + 1}` })));
+/** How long the longest word of a name is: as large as it gets, it fits beside the pictures. */
+const longest = (name: string) => Math.max(...name.split(/[\s-]+/).map((w) => w.length));
+/** How many strips there are: the text, the pictures, the film, the next project. */
+const strips = 1 + pictures.length + (embed ? 1 : 0) + 1;
 ---
 
 <Base title={`${title} · ${category}`} description={tagline} image={cover} accent={accent}>
-  <article class="bt wrap" style={`--hex:${hex}`}>
-    <nav class="bt__nav mono" data-reveal data-delay="0.1">
-      <a class="bracket" href="/work/">All work</a>
-      <span class="bt__browse">
-        <a class="bt__step" href={`/work/${prev.id}/`} data-step="prev" aria-label={`Previous project: ${prev.data.title}`}>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8H3.5M7.5 4 3.5 8l4 4" /></svg>
-        </a>
-        <a class="bt__step" href={`/work/${next.id}/`} data-step="next" aria-label={`Next project: ${next.data.title}`}>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9.5M8.5 4l4 4-4 4" /></svg>
-        </a>
-        <span class="bt__where">
-          <span class="dim">to browse &nbsp;·&nbsp;</span> {pad(number)} / {pad(all.length)}
-        </span>
-      </span>
-    </nav>
-
-    <div class="bento" data-bento>
-      {
-        rows.map((r) => (
-          <div class="bento__row" style={`grid-template-columns:${r.map((t) => `${t.ar.toFixed(3)}fr`).join(' ')}`}>
-            {r.map((t) => {
-              const style = `--ar:${t.ar.toFixed(3)}${phoneStyle(t)}`;
-              const cls = ['b', `b--${t.kind}`, t.wide && 'b--wide', phone.get(t)?.full && 'b--pfull'];
-              if (t.kind === 'img' && t.shot) {
-                const s = t.shot;
-                return (
-                  <button
-                    class:list={[...cls, 'frame']}
-                    type="button"
-                    style={style}
-                    data-lightbox={s.full}
-                    data-hero-cover={s.n === 0 ? '' : undefined}
-                    data-alt={alt(s.n)}
-                    data-cursor="Zoom"
-                    data-reveal="clip"
-                    data-delay={nextDelay()}
-                    aria-label={`Open image ${s.n + 1} of ${total}`}
-                  >
-                    <span class="b__zoom">
-                      <Image src={s.img} alt={alt(s.n)} widths={[480, 800, 1200, 1600]} sizes="(min-width: 760px) 45vw, 100vw" quality={80} loading={s.n < 2 ? 'eager' : 'lazy'} />
-                    </span>
-                    <span class="b__count mono">
-                      {pad(s.n + 1)} / {pad(total)}
-                    </span>
-                  </button>
-                );
-              }
-              if (t.kind === 'title')
-                return (
-                  <header class:list={cls} style={style} data-reveal data-delay={nextDelay()}>
-                    <p class="b__top mono">
-                      <span class="b__dot" aria-hidden="true" />
-                      <span>{pad(number)}</span>
-                      <span class="dim">{category}</span>
-                    </p>
-                    <h1 class="b__title display">{title}</h1>
-                    <p class="b__tagline balance">{tagline}</p>
-                  </header>
-                );
-              if (t.kind === 'about')
-                return (
-                  <section class:list={cls} style={style} data-reveal data-delay={nextDelay()}>
-                    <h2 class="b__label mono">The story</h2>
-                    <div class="b__text pretty">
-                      <Content />
-                    </div>
-                  </section>
-                );
-              if (t.kind === 'tools')
-                return (
-                  <section class:list={cls} style={style} data-reveal data-delay={nextDelay()}>
-                    <h2 class="b__label mono">Made with</h2>
-                    <ul class="b__tools">
-                      {toolList.map((tool) => (
-                        <li>
-                          <span class="b__icon" aria-hidden="true">
-                            {tool.svg ? <Fragment set:html={tool.svg} /> : <span class="b__initials mono">{tool.initials}</span>}
-                          </span>
-                          <span>{tool.name}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                );
-              if (t.kind === 'colour')
-                return (
-                  <button class:list={cls} type="button" style={style} data-copy={hex} data-reveal data-delay={nextDelay()} aria-label={`Copy the project colour ${hex}`}>
-                    <span class="b__label mono">Project colour</span>
-                    <span class="b__swatch" aria-hidden="true">
-                      <span class="b__aa display">Aa</span>
-                    </span>
-                    <span class="b__hex mono">
-                      <span data-copy-label>{hex}</span>
-                      <span class="dim">Click to copy</span>
-                    </span>
-                  </button>
-                );
-              if (t.kind === 'link' && link)
-                return (
-                  <a class:list={cls} style={style} href={link.url} target="_blank" rel="noopener" data-cursor="Open" data-reveal data-delay={nextDelay()}>
-                    <span class="b__label mono">Live</span>
-                    <span class="b__linktext">
-                      {link.label}
-                      <Arrow class="b__arrow" />
-                    </span>
-                  </a>
-                );
-              if (t.kind === 'video' && embed)
-                return (
-                  <div class:list={[...cls, 'frame']} style={style} data-reveal="clip">
-                    <iframe src={embed} title={`${title} — video`} loading="lazy" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen />
-                  </div>
-                );
-              return null;
-            })}
+  <article class="sh" data-shelf style={`--strips:${strips}`}>
+    <header class="sh__head">
+      <div class="sh__text" data-shelf-text>
+        <nav class="sh__nav mono" aria-label="Projects">
+          <a class="sh__all" href="/work/">All work</a>
+          <a class="step" href={`/work/${prev.id}/`} data-step="prev" aria-label={`Previous project: ${prev.data.title}`}>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8H3.5M7.5 4 3.5 8l4 4"></path></svg>
+          </a>
+          <a class="step" href={`/work/${next.id}/`} data-step="next" aria-label={`Next project: ${next.data.title}`}>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9.5M8.5 4l4 4-4 4"></path></svg>
+          </a>
+          <span class="sh__at">{pad(number)} / {pad(all.length)}</span>
+        </nav>
+        <h1 class="sh__title cond" style={`--long:${longest(title)}`}>{title}</h1>
+        <p class="sh__lead">{tagline}</p>
+        <div class="sh__story"><Content /></div>
+        <dl class="sh__facts">
+          <div>
+            <dt class="mono">What</dt>
+            <dd>{tags.map((t) => <a class="sh__link" href={`/work/?filter=${encodeURIComponent(t)}`}>{t}</a>)}</dd>
           </div>
-        ))
-      }
+          {toolList.length > 0 && (
+            <div>
+              <dt class="mono">Made with</dt>
+              <dd>
+                {toolList.map((t) => (
+                  <span class="sh__tool">
+                    {t.svg && <span class="sh__icon" aria-hidden="true" set:html={t.svg} />}
+                    {t.name}
+                  </span>
+                ))}
+              </dd>
+            </div>
+          )}
+          {hex && (
+            <div>
+              <dt class="mono">Colour</dt>
+              <dd>
+                <button class="sh__colour" type="button" data-copy={hex} aria-label={`Copy the project's colour, ${hex}`}>
+                  <span class="sh__swatch" aria-hidden="true" style={`background:${hex}`}></span>
+                  <span data-copy-label>{hex}</span>
+                </button>
+              </dd>
+            </div>
+          )}
+          {link && (
+            <div>
+              <dt class="mono">Live</dt>
+              <dd>
+                <a class="sh__link sh__link--out" href={link.url} target="_blank" rel="noopener">{link.label}<Arrow class="sh__arrow" /></a>
+              </dd>
+            </div>
+          )}
+        </dl>
+      </div>
+      <script is:inline>
+        // Beside the pictures all of the text is to fit, from the first frame on (nothing of it may move
+        // while the page loads): where the screen is too low, its name gets smaller. shelf.ts calls it
+        // again when sizes change.
+        {
+          const text = document.currentScript.previousElementSibling;
+          text.fit = () => {
+            text.style.removeProperty('--fit');
+            if (matchMedia('(max-width: 760px), (max-aspect-ratio: 4/5)').matches) return;
+            for (let f = 0.95; f > 0.35 && text.scrollHeight > text.clientHeight + 1; f -= 0.05) text.style.setProperty('--fit', f.toFixed(2));
+          };
+          text.fit();
+        }
+      </script>
+      <span class="sh__spine cond" data-shelf-spine aria-hidden="true">{title}</span>
+    </header>
+
+    <div class="sh__track" data-shelf-track>
+      <div class="sh__stage" data-shelf-stage>
+        <div class="sh__box" data-shelf-box>
+          <canvas class="sh__canvas" data-shelf-canvas aria-hidden="true"></canvas>
+          {pictures.map((p, i) => (
+            <>
+              <button class="sh__strip" type="button" data-strip="picture" data-lightbox={p.large} data-alt={p.alt} data-cursor="Zoom" aria-label={`Open image ${i + 1} of ${pictures.length}`}>
+                <Image src={p.img} alt={p.alt} widths={[640, 960, 1280, 1800, 2400]} sizes="(min-width: 760px) 80vw, 100vw" quality={82} loading={i ? 'lazy' : 'eager'} />
+              </button>
+              {i === 0 && embed && (
+                <div class="sh__strip sh__strip--film" data-strip="film">
+                  <div class="sh__film" data-strip-open>
+                    <iframe data-src={embed} title={`${title} — video`} allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>
+                  </div>
+                  <span class="sh__spine cond" data-strip-name aria-hidden="true">Film</span>
+                </div>
+              )}
+            </>
+          ))}
+          <a class="sh__strip sh__strip--next" data-strip="next" href={`/work/${next.id}/`} data-cursor="Next" aria-label={`Next project: ${next.data.title}`}>
+            <Image src={next.data.cover} alt="" widths={[640, 960, 1280, 1800, 2400]} sizes="(min-width: 760px) 80vw, 100vw" quality={82} loading="lazy" />
+            <span class="sh__next" data-strip-open>
+              <span class="mono">Next project</span>
+              <span class="sh__title cond" style={`--long:${longest(next.data.title)}`}>{next.data.title}</span>
+            </span>
+            <span class="sh__spine cond" data-strip-name aria-hidden="true">{next.data.title}</span>
+          </a>
+        </div>
+      </div>
     </div>
   </article>
-
-  <!-- the next project: a peek at its cover behind its name; its cover follows the pointer -->
-  <a
-    class="nx wrap"
-    href={`/work/${next.id}/`}
-    data-next-project
-    data-project-link
-    data-accent={next.data.accent ?? ''}
-    data-cursor="Next"
-    style={next.data.accent ? `--card-accent:${next.data.accent}` : undefined}
-  >
-    <span class="nx__box" data-reveal>
-      <span class="nx__peek" aria-hidden="true">
-        <Image src={next.data.cover} alt="" widths={[800, 1400, 2000]} sizes="100vw" quality={70} loading="lazy" />
-      </span>
-      <span class="nx__top mono">
-        <span>Next project</span>
-        <span>{pad(next.data.number)} / {pad(all.length)}</span>
-      </span>
-      <span class="nx__title display" data-fit data-fit-max="22">
-        <span data-fit-text>{next.data.title}</span>
-      </span>
-      <Arrow class="nx__arrow" />
-    </span>
-    <span class="nx__follow" data-nx-follow>
-      <span class="nx__lean" data-nx-lean>
-        <span class="nx__thumb" data-cover={next.id}>
-          <Image src={next.data.cover} alt="" widths={[480, 800, 1200]} sizes="(min-width: 900px) 22vw, 60vw" quality={76} loading="lazy" />
-        </span>
-      </span>
-    </span>
-  </a>
-  <a class="sr-only" href={`/work/${prev.id}/`} data-prev-project tabindex="-1" aria-hidden="true">Previous project</a>
 </Base>
 
 <script>
-  import { gsap, reduced, finePointer } from '../../scripts/motion';
+  import { initShelf } from '../../scripts/shelf';
+  initShelf();
 
-  // next project: its cover comes out of the block and follows the pointer, just beside the
-  // cursor, leaning with the pointer's movement (as on the classic project page)
-  const nx = document.querySelector<HTMLElement>('[data-next-project]');
-  const follow = nx?.querySelector<HTMLElement>('[data-nx-follow]');
-  const leanEl = nx?.querySelector<HTMLElement>('[data-nx-lean]');
-  if (nx && follow && leanEl && finePointer) {
-    const xTo = gsap.quickTo(follow, 'x', { duration: reduced ? 0 : 0.38, ease: 'power3' });
-    const yTo = gsap.quickTo(follow, 'y', { duration: reduced ? 0 : 0.38, ease: 'power3' });
-    const lean = gsap.quickTo(leanEl, 'rotation', { duration: 0.7, ease: 'power3' });
-    const thumb = follow.querySelector<HTMLElement>('.nx__thumb')!;
-    let lastX = 0;
-    let left = false;
-    const base = () => (left ? 6 : -6);
-    const settle = gsap.delayedCall(0.12, () => lean(base())).pause();
-    gsap.set(leanEl, { rotation: -6 });
-    const place = (x: number) => {
-      const flip = x > innerWidth - thumb.offsetWidth - 110;
-      if (flip !== left) {
-        left = flip;
-        follow.classList.toggle('is-left', left);
-      }
-    };
-    nx.addEventListener('pointerenter', (e) => {
-      gsap.set(follow, { x: e.clientX, y: e.clientY });
-      lastX = e.clientX;
-      place(e.clientX);
-    });
-    nx.addEventListener('pointermove', (e) => {
-      xTo(e.clientX);
-      yTo(e.clientY);
-      place(e.clientX);
-      if (!reduced) lean(gsap.utils.clamp(-16, 16, base() + (e.clientX - lastX) * 0.5));
-      lastX = e.clientX;
-      settle.restart(true);
-    });
-    nx.addEventListener('focus', () => {
-      const r = nx.getBoundingClientRect();
-      gsap.set(follow, { x: r.right - r.width * 0.35, y: r.top + r.height / 2 });
-    });
-  }
-
-  // a soft light in the project's colour follows the pointer across the tile under it (the next
-  // project's block does the same, in that project's colour)
-  if (finePointer) {
-    let lit: HTMLElement | null = null;
-    document.addEventListener(
-      'pointermove',
-      (e) => {
-        const tile = e.target instanceof Element ? e.target.closest<HTMLElement>('.b, .nx__box') : null;
-        if (lit && lit !== tile) lit.classList.remove('is-lit');
-        lit = tile;
-        if (!tile) return;
-        const r = tile.getBoundingClientRect();
-        tile.style.setProperty('--mx', `${(e.clientX - r.left).toFixed(0)}px`);
-        tile.style.setProperty('--my', `${(e.clientY - r.top).toFixed(0)}px`);
-        tile.classList.add('is-lit');
-      },
-      { passive: true },
-    );
-    document.documentElement.addEventListener('pointerleave', () => lit?.classList.remove('is-lit'));
-  }
-
-
-  // the colour tile copies its hex code
+  // the colour copies its hex code
   document.querySelectorAll<HTMLElement>('[data-copy]').forEach((btn) => {
     const label = btn.querySelector<HTMLElement>('[data-copy-label]');
     btn.addEventListener('click', async () => {
@@ -393,501 +184,285 @@ const nextDelay = () => (delay = Math.min(delay + 0.07, 0.6)).toFixed(2);
 </script>
 
 <style>
-  .bt {
-    display: grid;
-    gap: clamp(1rem, 2vw, 1.75rem);
-    padding-top: calc(var(--header-h) + clamp(0.5rem, 2vh, 1.5rem));
-    padding-bottom: var(--section);
+  /* ---------- what it was about ---------- */
+  .sh__head {
+    position: relative;
+    padding: calc(var(--header-h) + 1.5rem) var(--gutter) 2.5rem;
   }
-  .bt__nav {
+  .sh__text {
+    container-type: inline-size;
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 1rem;
-    font-variant-numeric: tabular-nums;
+    flex-direction: column;
+    align-items: start;
   }
-  /* the arrows step through the projects (the keyboard's arrow keys do the same) */
-  .bt__browse {
+  .sh__nav {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-  }
-  .bt__step {
-    display: grid;
-    place-items: center;
-    width: 2.1rem;
-    height: 2.1rem;
-    border-radius: 50%;
-    box-shadow: inset 0 0 0 1px var(--line-2);
-    transition:
-      background-color 0.35s var(--ease-out),
-      color 0.35s var(--ease-out),
-      box-shadow 0.35s var(--ease-out);
-  }
-  .bt__step:hover,
-  .bt__step:focus-visible {
-    background: var(--accent);
-    color: var(--on-accent);
-    box-shadow: none;
-  }
-  .bt__step svg {
-    width: 0.95rem;
-    height: 0.95rem;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  .bt__where {
-    margin-left: 0.5rem;
-  }
-
-  /* ---------- the grid ---------- */
-  .bento {
-    --g: clamp(0.5rem, 0.3rem + 0.6vw, 0.9rem);
-    display: grid;
-    gap: var(--g);
-  }
-  .bento__row {
-    display: grid;
-    gap: var(--g);
-  }
-  /* every tile in a row takes the row's height; pictures fill theirs */
-  .b {
-    --tile-pad: clamp(1rem, 0.6rem + 1.1vw, 1.75rem);
-    position: relative;
-    isolation: isolate;
-    display: grid;
-    min-width: 0;
-    aspect-ratio: var(--ar);
-    padding: var(--tile-pad);
-    overflow: clip;
-    border-radius: var(--radius);
-    background: var(--surface);
-    box-shadow: inset 0 0 0 1px var(--line);
-    container-type: inline-size;
-    text-align: left;
-  }
-  .b:is(.b--img, .b--video) {
-    padding: 0;
-  }
-  /* the light that follows the pointer (and a rim in the same colour) */
-  .b::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: 2;
-    border-radius: inherit;
-    pointer-events: none;
-    opacity: 0;
-    background: radial-gradient(28rem circle at var(--mx, 50%) var(--my, 50%), color-mix(in oklab, var(--accent) 16%, transparent), transparent 65%);
-    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 45%, transparent);
-    transition: opacity 0.4s var(--ease-out);
-  }
-  .b.is-lit::after {
-    opacity: 1;
-  }
-  .b__label {
-    color: var(--fg-3);
-  }
-
-  /* pictures */
-  .b--img {
-    cursor: zoom-in;
-  }
-  .b__zoom {
-    position: absolute;
-    inset: 0;
-    transition: transform 1.2s var(--ease-out);
-  }
-  .b__zoom :global(img) {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  .b--img:hover .b__zoom,
-  .b--img:focus-visible .b__zoom {
-    transform: scale(1.04);
-  }
-  .b__count {
-    position: absolute;
-    right: 0.75rem;
-    bottom: 0.75rem;
-    z-index: 1;
-    padding: 0.45em 0.75em;
-    border-radius: 999px;
-    background: rgb(9 9 10 / 0.55);
-    color: #fff;
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
-    opacity: 0;
-    translate: 0 0.4rem;
-    transition:
-      opacity 0.35s,
-      translate 0.5s var(--ease-out);
-  }
-  .b--img:hover .b__count,
-  .b--img:focus-visible .b__count {
-    opacity: 1;
-    translate: none;
-  }
-
-  /* title */
-  .b--title {
-    align-content: space-between;
-    gap: 1rem;
-    background:
-      radial-gradient(120% 90% at 100% 0%, color-mix(in oklab, var(--accent) 22%, transparent), transparent 60%),
-      var(--surface);
-  }
-  .b__top {
-    display: flex;
-    align-items: center;
-    gap: 0.8em;
-  }
-  .b__dot {
-    width: 0.62em;
-    height: 0.62em;
-    border-radius: 50%;
-    background: var(--accent);
-  }
-  .b__title {
-    --wdth: 82;
-    font-size: clamp(2.2rem, 13cqi, 8rem);
-    line-height: 0.86;
-    overflow-wrap: anywhere;
-    text-wrap: balance;
-  }
-  .b__tagline {
-    max-width: 30ch;
+    gap: 0.4rem;
+    margin-bottom: clamp(2rem, 6svh, 4rem);
     color: var(--fg-2);
-    font-size: clamp(0.95rem, 3.4cqi, 1.35rem);
-    font-weight: 500;
-    line-height: 1.25;
-    letter-spacing: -0.015em;
-  }
-
-  /* story */
-  .b--about {
-    align-content: space-between;
-    gap: 1rem;
-  }
-  .b__text {
-    font-size: clamp(1rem, 4.4cqi, 1.7rem);
-    font-weight: 500;
-    line-height: 1.22;
-    letter-spacing: -0.022em;
-  }
-  .b__text :global(p + p) {
-    margin-top: 0.8em;
-  }
-
-  /* tools */
-  .b--tools {
-    align-content: space-between;
-    gap: 1rem;
-    --knock: var(--surface);
-  }
-  .b__tools {
-    display: grid;
-    gap: 0.7rem;
-  }
-  .b__tools li {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    font-size: clamp(0.95rem, 7cqi, 1.3rem);
-    font-weight: 600;
-    letter-spacing: -0.02em;
-  }
-  .b__icon {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 2.1em;
-    height: 2.1em;
-    color: var(--fg);
-  }
-  .b__icon :global(svg) {
-    width: 100%;
-    height: 100%;
-  }
-  .b__initials {
-    display: grid;
-    place-items: center;
-    width: 100%;
-    height: 100%;
-    border-radius: 0.5em;
-    box-shadow: inset 0 0 0 1px var(--line-2);
-    font-size: 0.62em;
-  }
-
-  /* colour */
-  .b--colour {
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    gap: 0.9rem;
-    cursor: copy;
-  }
-  .b__swatch {
-    display: grid;
-    place-items: end start;
-    padding: 0.7rem 0.9rem;
-    border-radius: calc(var(--radius) * 0.7);
-    background: var(--hex);
-    color: #09090a;
-  }
-  /* the colour tile keeps only the rim on hover (a light over the swatch read as a stray circle) */
-  .b--colour::after {
-    background: none;
-  }
-  .b__aa {
-    text-transform: none;
-    font-size: clamp(1.8rem, 22cqi, 4rem);
-    line-height: 0.8;
-    transition: font-stretch 0.6s var(--ease-out);
-  }
-  .b--colour:hover .b__aa {
-    --wdth: 125;
-  }
-  .b__hex {
-    display: flex;
-    justify-content: space-between;
-    gap: 0.5rem;
     white-space: nowrap;
   }
-  @container (max-width: 15rem) {
-    .b__hex .dim {
-      display: none;
+  .sh__all {
+    margin-right: 0.9rem;
+  }
+  .sh__at {
+    margin-left: 0.7rem;
+  }
+  /* (narrow capitals are about half as wide as they are high; --fit: smaller where the screen is too low
+     for all of the text) */
+  .sh__title {
+    font-size: calc(var(--fit, 1) * clamp(2.6rem, min(100cqi / (max(var(--long), 5) * 0.53), 17svh), 10rem));
+    line-height: 0.8;
+    text-wrap: balance;
+  }
+  .sh__lead {
+    margin-top: calc(var(--fit, 1) * clamp(1.5rem, 3.4svh, 2.4rem));
+    font-size: clamp(1.2rem, 1rem + 0.75vw, 1.75rem);
+    font-weight: 600;
+    line-height: 1.14;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+  .sh__story {
+    max-width: 52ch;
+    margin-top: 1rem;
+    color: var(--fg-2);
+    font-size: clamp(1rem, 0.95rem + 0.15vw, 1.15rem);
+    line-height: 1.4;
+    letter-spacing: -0.012em;
+    text-wrap: pretty;
+  }
+  .sh__facts {
+    width: 100%;
+    margin-top: calc(var(--fit, 1) * clamp(1.75rem, 4svh, 3rem));
+  }
+  .sh__facts > div {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr);
+    align-items: baseline;
+    gap: 1rem;
+    padding-block: calc(var(--fit, 1) * 0.7rem);
+    border-top: 1px solid var(--line-2);
+  }
+  .sh__facts > div:last-child {
+    border-bottom: 1px solid var(--line-2);
+  }
+  .sh__facts dt {
+    color: var(--fg-3);
+  }
+  .sh__facts dd {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 1.1rem;
+    font-weight: 500;
+    letter-spacing: -0.015em;
+  }
+  .sh__tool,
+  .sh__colour,
+  .sh__link--out {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6em;
+  }
+  .sh__icon {
+    --knock: var(--bg);
+    width: 1.35em;
+    height: 1.35em;
+  }
+  .sh__icon :global(svg) {
+    width: 100%;
+    height: 100%;
+  }
+  .sh__colour {
+    letter-spacing: inherit;
+    font-weight: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+  .sh__swatch {
+    width: 1.05em;
+    height: 1.05em;
+    border-radius: 50%;
+  }
+  .sh__facts :global(.sh__arrow) {
+    width: 0.7em;
+    height: 0.7em;
+    transition: transform 0.5s var(--ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .sh__all:hover {
+      color: var(--fg);
+    }
+    .sh__link:hover,
+    .sh__colour:hover [data-copy-label] {
+      animation: plates 0.7s var(--ease-out);
+    }
+    .sh__link:hover :global(.sh__arrow) {
+      transform: translate(0.16em, -0.16em);
     }
   }
 
-  /* live link: the one filled tile */
-  .b--link {
-    align-content: space-between;
-    background: var(--accent);
-    color: var(--on-accent);
-    box-shadow: none;
-  }
-  .b--link .b__label {
-    color: inherit;
-    opacity: 0.7;
-  }
-  .b__linktext {
+  /* ---------- its pictures: without the canvas, one under the other ---------- */
+  .sh__box {
     display: grid;
-    gap: 0.6rem;
-    font-size: clamp(1.3rem, 11cqi, 2.4rem);
-    font-weight: 650;
-    line-height: 1;
-    letter-spacing: -0.035em;
+    gap: clamp(0.75rem, 1.6vw, 1.75rem);
+    padding: 0 var(--gutter) clamp(4rem, 8vw, 8rem);
   }
-
-  .b--video iframe {
+  .sh__strip {
+    position: relative;
+    display: block;
+    width: 100%;
+    overflow: clip;
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+  .sh__strip :global(img) {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .sh__film {
+    aspect-ratio: 16 / 9;
+  }
+  .sh__film iframe {
     width: 100%;
     height: 100%;
     border: 0;
   }
-
-  .b :global(.b__arrow) {
-    width: 1.1rem;
-    height: 1.1rem;
-    transition: transform 0.5s var(--ease-out);
-  }
-  .b:hover :global(.b__arrow) {
-    transform: translate(0.2rem, -0.2rem);
-  }
-
-  /* ---------- next project: its own section under the grid ---------- */
-  .nx {
-    position: relative;
-    display: block;
-    margin-top: calc(-1 * var(--section) + clamp(2.5rem, 5vw, 5rem));
-  }
-  .nx__box {
-    position: relative;
-    isolation: isolate;
+  .sh__next {
+    position: absolute;
+    inset: auto 0 0;
+    container-type: inline-size;
     display: grid;
-    gap: clamp(1.5rem, 4vw, 4rem);
-    padding: clamp(1.25rem, 2.4vw, 2.25rem);
-    overflow: clip;
-    border-radius: var(--radius);
-    background: var(--surface);
-    box-shadow: inset 0 0 0 1px var(--line);
-    color: #fff;
-  }
-  /* the same light and coloured rim as the tiles, in the next project's colour */
-  .nx__box::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: 2;
-    border-radius: inherit;
-    pointer-events: none;
-    opacity: 0;
-    background: radial-gradient(32rem circle at var(--mx, 50%) var(--my, 50%), color-mix(in oklab, var(--card-accent, var(--fg)) 18%, transparent), transparent 65%);
-    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--card-accent, var(--fg)) 60%, transparent);
-    transition: opacity 0.4s var(--ease-out);
-  }
-  .nx:hover .nx__box::after,
-  .nx:focus-visible .nx__box::after {
-    opacity: 1;
-  }
-  /* a peek at what comes next: its cover, faint, behind its name */
-  .nx__peek {
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    opacity: 0.32;
-    transition:
-      opacity 0.7s var(--ease-out),
-      transform 1.4s var(--ease-out);
-  }
-  .nx__peek::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(to top, rgb(9 9 10 / 0.9), rgb(9 9 10 / 0.25));
-  }
-  .nx__peek :global(img) {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  .nx:hover .nx__peek,
-  .nx:focus-visible .nx__peek {
-    opacity: 0.5;
-    transform: scale(1.03);
-  }
-  .nx__top {
-    display: flex;
-    justify-content: space-between;
     gap: 1rem;
-    padding-right: 2.5rem;
-    color: rgb(255 255 255 / 0.72);
-    font-variant-numeric: tabular-nums;
+    padding: clamp(1.1rem, 2.4vw, 2.2rem);
   }
-  .nx__title {
-    --wdth: 82;
-    /* as a grid item it would otherwise be as wide as its name, and the fit measured that */
-    min-width: 0;
-    font-size: var(--fs-display);
-    line-height: 0.86;
-    white-space: nowrap;
-    transition: color 0.5s var(--ease-out);
+  .sh__next .sh__title {
+    font-size: clamp(2.6rem, min(90cqi / (max(var(--long), 5) * 0.53), 20svh), 12rem);
   }
-  .nx__title > span {
-    display: inline-block;
-  }
-  .nx:hover .nx__title,
-  .nx:focus-visible .nx__title {
-    color: var(--card-accent, #fff);
-  }
-  .nx :global(.nx__arrow) {
-    position: absolute;
-    top: clamp(1.25rem, 2.4vw, 2.25rem);
-    right: clamp(1.25rem, 2.4vw, 2.25rem);
-    width: 1.2rem;
-    height: 1.2rem;
-    transition: transform 0.5s var(--ease-out);
-  }
-  .nx:hover :global(.nx__arrow) {
-    transform: translate(0.2rem, -0.2rem);
-  }
-  /* the cover that follows the pointer, in front of everything */
-  .nx__follow {
-    position: fixed;
-    top: 0;
-    left: 0;
-    z-index: 70;
-    width: 0;
-    height: 0;
-    pointer-events: none;
-  }
-  .nx__lean {
-    position: absolute;
-    top: 0;
-    left: 0;
-  }
-  .nx__thumb {
-    position: absolute;
-    top: 0;
-    left: 3.4rem;
-    width: clamp(11rem, 17vw, 18rem);
-    aspect-ratio: 4 / 5;
-    overflow: clip;
-    border-radius: var(--radius);
-    box-shadow: 0 30px 70px rgb(0 0 0 / 0.5);
-    translate: 0 -50%;
-    transform-origin: 0% 50%;
-    scale: 0.7;
-    opacity: 0;
-    transition:
-      opacity 0.35s,
-      scale 0.6s var(--ease-out);
-  }
-  .nx__follow.is-left .nx__thumb {
-    left: auto;
-    right: 3.4rem;
-    transform-origin: 100% 50%;
-  }
-  .nx:hover .nx__thumb,
-  .nx:focus-visible .nx__thumb {
-    opacity: 1;
-    scale: 1;
-  }
-  .nx__thumb :global(img) {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  @media not ((hover: hover) and (pointer: fine)) {
-    .nx__follow {
-      display: none;
-    }
+  .sh__canvas,
+  .sh__spine {
+    display: none;
   }
 
-  /* ---------- tablets: the rows hold, a little shorter; phones: two columns ---------- */
-  @media (max-width: 760px) {
-    /* the order and pairs are worked out in the frontmatter (--po, --pr, .b--pfull) */
-    .bento {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* ---------- the shelf ---------- */
+  @media (prefers-reduced-motion: no-preference) {
+    :global(html.js) .sh:not(:global(.is-plain)) .sh__stage {
+      position: sticky;
+      top: 0;
+      height: 100svh;
     }
-    .bento__row {
-      display: contents;
+    :global(html.js) .sh:not(:global(.is-plain)) .sh__box {
+      position: absolute;
+      inset: var(--header-h) var(--gutter) clamp(1rem, 2.2vw, 2rem);
+      display: block;
+      padding: 0;
+      overflow: clip;
+      overflow-clip-margin: 40px;
     }
-    /* a pair shares one shape; a tile whose text needs more room grows, and its partner with it.
-       justify-self: stretch is needed by Safari: with aspect-ratio and align-self: stretch it took a
-       tile's width from its height, which was not known yet, so the pictures came out 0 wide (gone)
-       and the small tiles as narrow as their padding */
-    .b {
-      order: var(--po);
-      aspect-ratio: var(--pr, auto);
-      min-height: 0;
-      align-self: stretch;
-      justify-self: stretch;
+    :global(html.js) .sh:not(:global(.is-plain)) .sh__canvas {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
     }
-    .b--wide,
-    .b--video,
-    .b--pfull {
-      grid-column: span 2;
+    :global(html.js) .sh:not(:global(.is-plain)) .sh__strip {
+      position: absolute;
+      inset: 0 auto auto 0;
+      width: 100%;
+      height: 100%;
+      border-radius: 0;
+      background: none;
+      will-change: transform;
     }
-    .b--wide:not(.b--img, .b--video) {
-      min-height: 12rem;
-    }
-    .b--img:is(.b--wide, .b--pfull) {
-      aspect-ratio: var(--ar);
-    }
-    .b--pfull:not(.b--img) {
-      aspect-ratio: 2 / 1;
-    }
-    .b--video {
-      aspect-ratio: 16 / 9;
-    }
-    .b--title {
-      min-height: 22rem;
-    }
-    .bt__where .dim {
+    :global(html.js) .sh:not(:global(.is-plain)) .sh__strip :global(img) {
       display: none;
+    }
+    :global(html.js) .sh:not(:global(.is-plain)) .sh__film {
+      position: absolute;
+      top: 0;
+      left: 0;
+      overflow: clip;
+      border-radius: var(--radius);
+    }
+    :global(html.js) .sh:not(:global(.is-plain)) :is(.sh__film, .sh__next) {
+      visibility: hidden;
+      opacity: 0;
+    }
+    /* a name up the side of a strip that is shut */
+    :global(html.js) .sh:not(:global(.is-plain)) .sh__spine {
+      position: absolute;
+      bottom: 1.1rem;
+      left: 0;
+      display: block;
+      width: var(--thin, 4rem);
+      font-size: clamp(1.25rem, 0.9rem + 0.8vw, 1.9rem);
+      font-weight: 850;
+      line-height: var(--thin, 4rem);
+      letter-spacing: 0.005em;
+      white-space: nowrap;
+      writing-mode: vertical-rl;
+      rotate: 180deg;
+    }
+    :global(html.js) .sh:not(:global(.is-plain)) .sh__track {
+      height: calc(100svh + (var(--strips) - 1) * 78svh);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) and (min-width: 760.02px) and (min-aspect-ratio: 4/5) {
+    /* side by side: the text is the first of them */
+    :global(html.js) .sh:not(:global(.is-plain)) {
+      display: grid;
+    }
+    :global(html.js) .sh:not(:global(.is-plain)) .sh__head {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      grid-area: 1 / 1;
+      align-self: start;
+      height: 100svh;
+      padding: 0;
+      pointer-events: none;
+    }
+    :global(html.js) .sh:not(:global(.is-plain)) .sh__track {
+      grid-area: 1 / 1;
+    }
+    :global(html.js) .sh:not(:global(.is-plain)) .sh__text {
+      position: absolute;
+      inset: var(--header-h) auto clamp(1rem, 2.2vw, 2rem) var(--gutter);
+      width: clamp(400px, (100% - 2 * var(--gutter)) * 0.42, 660px); /* (as in shelf.ts) */
+      padding-right: clamp(1.5rem, 3.4vw, 3.5rem);
+      pointer-events: auto;
+    }
+    :global(html.js) .sh:not(:global(.is-plain)) .sh__nav {
+      margin-bottom: auto;
+      padding-block: 0.4rem 1.5rem;
+    }
+    :global(html.js) .sh:not(:global(.is-plain)) .sh__head > .sh__spine {
+      bottom: calc(clamp(1rem, 2.2vw, 2rem) + 1.1rem);
+      left: var(--gutter);
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
+  @media (max-width: 760px), (max-aspect-ratio: 4/5) {
+    /* on top of each other: the text comes before them, a name lies along the strip */
+    :global(html.js) .sh:not(:global(.is-plain)) .sh__track {
+      height: calc(100svh + (var(--strips) - 2) * 62svh);
+    }
+    :global(html.js) .sh:not(:global(.is-plain)) .sh__head > .sh__spine {
+      display: none;
+    }
+    :global(html.js) .sh:not(:global(.is-plain)) .sh__strip .sh__spine {
+      top: 0;
+      bottom: auto;
+      left: 1rem;
+      width: auto;
+      writing-mode: horizontal-tb;
+      rotate: none;
+    }
+    .sh__next {
+      inset: 0 0 auto;
     }
   }
 </style>

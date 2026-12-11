@@ -1,11 +1,12 @@
 ---
-// Test: the home page with its hero set as a magazine cover (bottom left the name, ALEX over
+// Backup of the previous home page: its hero is a magazine cover (bottom left the name, ALEX over
 // MENZIES, over "[discipline] designer"; bottom right the project count; the top left to the head
-// and the project cards that step out of it) and water on the portrait: every 15 seconds a wave
+// and the project cards that step out of it), with water on the portrait: every 15 seconds a wave
 // runs down it, the thumbnails part and the real photo of the person shows through
 // (src/scripts/liquid.ts; its drop under the pointer and the tap are switched off, INTERACTIVE).
-// Local only (LOCAL_ONLY in astro.config.mjs).
+// Local only (LOCAL_ONLY in astro.config.mjs), hidden from search engines.
+// To bring it back, use <Home emerge ring liquid cover /> in src/pages/index.astro.
 import Home from '../components/Home.astro';
 ---
 
-<Home emerge ring liquid cover title="Home, liquid test" noindex />
+<Home emerge ring liquid cover title="Home, cover version" noindex />

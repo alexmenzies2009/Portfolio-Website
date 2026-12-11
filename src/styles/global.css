@@ -255,6 +255,14 @@ html[data-glow] .ambient {
   line-height: 0.86;
   letter-spacing: -0.035em;
 }
+/* huge narrow capitals: names, figures, headings */
+.cond {
+  font-weight: 900;
+  font-stretch: 75%;
+  line-height: 0.76;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
 /* outlined display type. The fill hides the inner half of the stroke and the overlapping
    contours a variable font would otherwise show. */
 .outline {
@@ -307,7 +315,8 @@ html:not(.js) [data-fit] {
 
 /* content is hidden until the motion script has set its start states (never without JS) */
 html.js:not(.is-ready) [data-split],
-html.js:not(.is-ready) [data-reveal]:not([data-reveal-done]) {
+html.js:not(.is-ready) [data-reveal]:not([data-reveal-done]),
+html.js:not(.is-ready) :is([data-stretch-frame], [data-stretch-cap]) {
   visibility: hidden;
 }
 
@@ -348,6 +357,46 @@ html.js:not(.is-ready) [data-reveal]:not([data-reveal-done]) {
 .bracket[aria-current='page']::after {
   transform: translateX(0.35em);
   color: var(--accent-text);
+}
+
+/* round arrows: through the projects (a project page), through the pictures (the image viewer) */
+.step {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  transition:
+    background-color 0.35s var(--ease-out),
+    color 0.35s var(--ease-out);
+}
+.step svg {
+  width: 0.9rem;
+  height: 0.9rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (hover: hover) and (pointer: fine) {
+  .step:hover {
+    background: var(--fg);
+    color: var(--ink);
+  }
+}
+
+/* what the pointer is on parts into its three plates and comes together again, like the logo in the
+   intro: `animation: plates` on the text itself */
+@keyframes plates {
+  from,
+  to {
+    filter: drop-shadow(0 0 0 var(--c-cyan)) drop-shadow(0 0 0 var(--c-pink));
+  }
+  28% {
+    filter: drop-shadow(-0.07em 0.012em 0 var(--c-cyan)) drop-shadow(0.07em -0.012em 0 var(--c-pink));
+  }
 }
 
 /* underline that wipes in */
@@ -611,6 +660,22 @@ html.tx .cta__line--b {
   letter-spacing: -0.035em;
 }
 
+/* a list whose hairlines give when the pointer crosses them (data-strings, src/scripts/strings.ts):
+   drawn as paths, in place of its rows' own borders */
+.strings {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--line-2);
+}
+html [data-strings].is-strung > * {
+  border-color: transparent;
+}
+
 /* media frame */
 .frame {
   position: relative;
@@ -627,9 +692,11 @@ html.tx .cta__line--b {
 }
 
 /* ---------- custom cursor (mouse only; touch screens keep their own) ----------
-   A dot that follows the pointer exactly and a ring that trails it. Over links the ring grows;
-   over work it becomes a coloured disc with a label (View, Zoom...). Text fields and embeds get
-   the system cursor back. The system cursor is hidden only once the custom one is moving. */
+   A dot that follows the pointer exactly, and three rings that trail it, each at its own speed, one
+   in each of the three colours things are printed in here: at rest they lie on top of each other and
+   are one white ring, on the move they part. Over links they open up; over work they close and an
+   off-white disc with a label takes their place (View, Zoom...). Text fields and embeds get the
+   system cursor back. The system cursor is hidden only once the custom one is moving. */
 html.has-cursor,
 html.has-cursor * {
   cursor: none !important;
@@ -646,6 +713,7 @@ html.has-cursor :is(input, textarea, select, [contenteditable='true']) {
   height: 0;
   pointer-events: none;
   opacity: 0;
+  mix-blend-mode: difference;
   transition: opacity 0.3s;
 }
 .cursor.is-on {
@@ -654,9 +722,13 @@ html.has-cursor :is(input, textarea, select, [contenteditable='true']) {
 .cursor[data-state='text'] {
   opacity: 0;
 }
-/* the script moves these two; what they look like is one level in */
+.cursor[data-state='label'] {
+  mix-blend-mode: normal;
+}
+/* the script moves these; what they look like is one level in */
 .cursor__ring,
-.cursor__dot {
+.cursor__dot,
+.cursor__tag {
   position: absolute;
   top: 0;
   left: 0;
@@ -664,78 +736,86 @@ html.has-cursor :is(input, textarea, select, [contenteditable='true']) {
   height: 0;
   will-change: transform;
 }
-.cursor__disc,
-.cursor__dot i {
+.cursor__ring {
+  mix-blend-mode: screen;
+}
+.cursor__ring i,
+.cursor__dot i,
+.cursor__disc {
   position: absolute;
   top: 0;
   left: 0;
   border-radius: 50%;
   translate: -50% -50%;
 }
-.cursor__disc {
+.cursor__ring i {
   --size: 2.1rem;
-  display: grid;
-  place-items: center;
   width: var(--size);
   height: var(--size);
-  border: 1px solid rgb(237 234 228 / 0.42);
-  color: var(--on-accent);
+  border: 1.25px solid var(--plate);
+  opacity: 0.8;
   transition:
     width 0.5s var(--ease-out),
     height 0.5s var(--ease-out),
-    background-color 0.35s var(--ease-out),
-    border-color 0.35s var(--ease-out),
+    opacity 0.3s var(--ease-out),
     scale 0.35s var(--ease-out);
+}
+.cursor__ring--c {
+  --plate: var(--c-cyan);
+}
+.cursor__ring--y {
+  --plate: var(--c-yellow);
+}
+.cursor__ring--p {
+  --plate: var(--c-pink);
 }
 .cursor__dot i {
   width: 6px;
   height: 6px;
   background: var(--fg);
-  /* a thin dark edge keeps it visible on light images too */
-  box-shadow: 0 0 0 1.5px rgb(9 9 10 / 0.45);
-  transition:
-    scale 0.35s var(--ease-out),
-    opacity 0.2s;
+  transition: scale 0.35s var(--ease-out);
 }
-.cursor__label {
-  font-family: var(--font-mono);
-  font-size: 0.66rem;
-  font-stretch: 87.5%;
-  font-weight: 500;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  opacity: 0;
-  scale: 0.6;
-  transition:
-    opacity 0.2s,
-    scale 0.45s var(--ease-out);
-}
-/* links and buttons: the ring opens up (in the link's own colour, if it has one) */
-.cursor[data-state='link'] .cursor__disc {
-  --size: 3.4rem;
-  border-color: var(--cursor-tint, rgb(237 234 228 / 0.75));
-  background: color-mix(in oklab, var(--cursor-tint, #edeae4) 10%, transparent);
+/* links and buttons: the rings open up */
+.cursor[data-state='link'] .cursor__ring i {
+  --size: 3.6rem;
+  opacity: 1;
 }
 .cursor[data-state='link'] .cursor__dot i {
   scale: 0.5;
 }
-/* work: the ring becomes a disc in the work's colour, with a label */
-.cursor[data-state='label'] .cursor__disc {
-  --size: 5.6rem;
-  border-color: transparent;
-  background: var(--accent);
+/* work: they close, and a disc with a label opens */
+.cursor[data-state='label'] .cursor__ring i {
+  --size: 0.5rem;
+  opacity: 0;
 }
 .cursor[data-state='label'] .cursor__dot i {
   scale: 0;
 }
-.cursor[data-state='label'] .cursor__label {
-  opacity: 1;
-  scale: 1;
-  transition-delay: 0.08s;
+.cursor__disc {
+  display: grid;
+  place-items: center;
+  width: 5.4rem;
+  height: 5.4rem;
+  background: #edeae4;
+  color: #09090a;
+  rotate: -8deg;
+  scale: 0;
+  transition: scale 0.45s var(--ease-out);
 }
-.cursor.is-down .cursor__disc {
-  scale: 0.84;
+.cursor[data-state='label'] .cursor__disc {
+  scale: 1;
+}
+.cursor__label {
+  font-size: 0.95rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.cursor.is-down .cursor__ring i {
+  scale: 0.8;
+}
+.cursor.is-down[data-state='label'] .cursor__disc {
+  scale: 0.86;
 }
 @media not ((hover: hover) and (pointer: fine)) {
   .cursor {
@@ -811,6 +891,29 @@ html.img-fade img[loading='lazy'] {
   transition: opacity 0.8s var(--ease-out);
 }
 
+/* ---------- pictures that stretch (src/scripts/stretch.ts) ---------- */
+html.js [data-stretch-frame] img {
+  transition:
+    opacity 0.8s var(--ease-out),
+    filter 0.7s var(--ease-out);
+}
+/* what is said under one, once there is room for it */
+[data-stretch-cap] {
+  transition: opacity 0.6s var(--ease-out);
+}
+.is-thin [data-stretch-cap] {
+  opacity: 0;
+  transition: none;
+}
+/* folded up, they are dark and grey, like the spines of books */
+.is-folded:is([data-stretch-frame], :has([data-stretch-frame])) img {
+  filter: grayscale(1) brightness(0.5);
+}
+/* the pointer is on one next to it */
+[data-stretch-frame].is-back img {
+  filter: grayscale(0.7) brightness(0.55);
+}
+
 /* ---------- image viewer ---------- */
 .lightbox {
   width: 100vw;
@@ -862,18 +965,35 @@ html.img-fade img[loading='lazy'] {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: clamp(1rem, 3vw, 2.5rem);
-  padding: 1rem var(--gutter) 1.4rem;
+  gap: clamp(0.4rem, 2.5vw, 1rem);
+  min-height: 4.5rem;
+  padding: 0.75rem var(--gutter);
   font-variant-numeric: tabular-nums;
+}
+.lightbox .step {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+.lightbox__at {
+  min-width: 5.2rem;
+  text-align: center;
 }
 .lightbox__close {
   position: absolute;
   right: var(--gutter);
+  padding: 1rem;
+  margin-right: -1rem;
+  letter-spacing: inherit;
+  text-transform: inherit;
 }
-.lightbox.is-single [data-prev],
-.lightbox.is-single [data-next],
-.lightbox.is-single [data-count] {
+.lightbox.is-single .step,
+.lightbox.is-single .lightbox__at {
   display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .lightbox__close:hover {
+    animation: plates 0.7s var(--ease-out);
+  }
 }
 @keyframes lb-in {
   from {

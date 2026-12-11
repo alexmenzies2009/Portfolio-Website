@@ -9,7 +9,7 @@ import { getImage } from 'astro:assets';
 import Header from '../components/Header.astro';
 import Menu from '../components/Menu.astro';
 import Footer from '../components/Footer.astro';
-import Logo from '../components/Logo.astro';
+import Intro from '../components/Intro.astro';
 import { site, socials } from '../data/site';
 
 interface Props {
@@ -20,12 +20,14 @@ interface Props {
   image?: ImageMetadata;
   /** Fixed accent colour for this page (project pages). */
   accent?: string;
+  /** The page's corners glow in it (the earlier project pages). */
+  glow?: boolean;
   /** Keep this page out of search engines. */
   noindex?: boolean;
   /** Extra class on <html> for page-level style variants (e.g. the /test page). */
   htmlClass?: string;
 }
-const { title, description = site.description, image, accent, noindex = false, htmlClass } = Astro.props;
+const { title, description = site.description, image, accent, glow = false, noindex = false, htmlClass } = Astro.props;
 
 const fullTitle = title ? `${title} — ${site.name}` : `${site.name} — ${site.role} · Portfolio`;
 const abs = (path: string) => (Astro.site ? new URL(path, Astro.site).href : path);
@@ -44,7 +46,7 @@ const share = image ? (await getImage({ src: image, width: 1200, height: 630, fi
 ---
 
 <!doctype html>
-<html lang="en" class={htmlClass} style={accent ? `--accent:${accent};--on-accent:#09090a` : undefined} data-accent-base={accent} data-glow={accent ? '' : undefined}>
+<html lang="en" class={htmlClass} style={accent ? `--accent:${accent};--on-accent:#09090a` : undefined} data-accent-base={accent} data-glow={accent && glow ? '' : undefined}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -71,17 +73,15 @@ const share = image ? (await getImage({ src: image, width: 1200, height: 630, fi
     <meta name="twitter:card" content="summary_large_image" />
     <script type="application/ld+json" set:html={JSON.stringify(person)} />
 
+    {/* a visitor's own choice of light or dark, applied before the first paint */}
+    {site.lightMode && <script is:inline>try { if (localStorage.getItem('theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch (err) {}</script>}
+
     <!-- wait for the whole (small) document before the first paint so page transitions can find their targets -->
     <link rel="expect" href="#page-end" blocking="render" />
     <script is:inline>
       (function () {
         var d = document.documentElement;
         d.classList.add('js');
-        // the intro plays on the first page of a visit (not for visitors who prefer reduced motion)
-        // saved light/dark choice, applied before the first paint
-        try {
-          if (localStorage.getItem('theme') === 'light') d.dataset.theme = 'light';
-        } catch (err) {}
         // The intro plays whenever someone arrives at the site or reloads a page,
         // but not when moving between pages inside it.
         try {
@@ -116,36 +116,8 @@ const share = image ? (await getImage({ src: image, width: 1200, height: 630, fi
     <noscript><style>[data-split],[data-reveal]{visibility:visible!important}</style></noscript>
   </head>
   <body id="top">
-    <!-- The intro, a print proof: crop marks draw in, the logo arrives as three colour plates out of
-         register that slide into place and settle into one mark; then a window opens from the crop
-         marks out past the screen's edges (the sheet is four panels around the frame, which slide
-         apart, and a plug inside it) and the page grows into place through it. All CSS (global.css,
-         "intro"), so it stays smooth while the page loads behind it; loader.ts says when to leave. -->
-    <div class="loader" aria-hidden="true">
-      <div class="loader__proof">
-        <div class="loader__frame">
-          {['t', 'r', 'b', 'l'].map((s) => <span class={`loader__panel loader__panel--${s}`} />)}
-          {['tl', 'tr', 'bl', 'br'].map((c) => <span class={`loader__crop loader__crop--${c}`} />)}
-          {['t', 'b'].map((p) => (
-            <svg class={`loader__target loader__target--${p}`} viewBox="0 0 20 20">
-              <circle cx="10" cy="10" r="5.5" />
-              <path d="M10 0v20M0 10h20" />
-            </svg>
-          ))}
-          <div class="loader__plates">
-            {['c', 'm', 'y', 'k'].map((p) => (
-              <div class={`loader__plate loader__plate--${p}`}>
-                <Logo />
-              </div>
-            ))}
-          </div>
-        </div>
-        <p class="loader__cap mono"><span>{site.name} — {site.role}</span></p>
-      </div>
-      <div class="loader__foot mono">
-        <span class="loader__label"><span>Portfolio — {new Date().getFullYear()}</span></span>
-      </div>
-    </div>
+    <!-- the intro (the old home pages bring the one before it) -->
+    <slot name="intro"><Intro /></slot>
     <a class="skip" href="#main">Skip to content</a>
     <div class="ambient" aria-hidden="true"></div>
     <Header />
@@ -154,7 +126,11 @@ const share = image ? (await getImage({ src: image, width: 1200, height: 630, fi
       <slot />
     </main>
     <Footer />
-    <div class="cursor" aria-hidden="true"><div class="cursor__ring"><div class="cursor__disc"><span class="cursor__label"></span></div></div><div class="cursor__dot"><i></i></div></div>
+    <div class="cursor" aria-hidden="true">
+      {['c', 'y', 'p'].map((plate) => <div class={`cursor__ring cursor__ring--${plate}`}><i /></div>)}
+      <div class="cursor__dot"><i></i></div>
+      <div class="cursor__tag"><div class="cursor__disc"><span class="cursor__label"></span></div></div>
+    </div>
     <div id="page-end"></div>
     <script>
       import '../scripts/app.ts';

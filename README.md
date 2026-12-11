@@ -72,14 +72,15 @@ tools: ["Illustrator", "Photoshop"]
 The "About" text goes here. Leave a blank line between paragraphs.
 ```
 
-That is all. Nothing else needs to be registered: the project shows up on `/work`, gets its own page,
-and joins the portrait on the home page.
+That is all. Nothing else needs to be registered: the project shows up on `/work` and gets its own page.
+The ten projects under "Selected work" on the home page, and the ones in its header, are picked by hand:
+they are listed under `picks` at the top of `src/components/WorkStrips.astro` and
+`src/components/LinesHero.astro`.
 
 Optional lines for the top part:
 
 - `order: 5` position in the work list. Leave it out and the project goes to the very front.
-- `featured: true` also shows it under "Selected work" on the home page.
-- `accent: "#19d3e0"` the colour the site borrows while the project is in focus.
+- `accent: "#19d3e0"` the project's colour, shown on its page.
 - `tags` decide which filters on `/work` show it: Branding, Design, Print, UI/UX, Animation, AI.
 - `link` (with `label` and `url`) and `video` (with `provider: vimeo` or `youtube`, and `id`).
 
@@ -91,21 +92,20 @@ are all it needs to do.
 
 ## The home page and its backups
 
-- `/` is the home page: the hero is your portrait built from thumbnails of every project image.
-  Every few seconds a project steps out of the portrait as a small card, floats beside it and
-  later flies back into the gap it left. Clicking a card opens a preview of that project. In the
-  Work section your projects stand on a turning 3D ring that visitors can drag.
-- `/testv2` is the same home page with a line that draws itself down the page as you scroll,
-  passing through every section.
-- `/backup-strip` is the previous home page: a moving strip of projects under the hero and the
-  Work section as a sideways row. To switch back, change `<Home emerge ring />` to
-  `<Home emerge />` in `src/pages/index.astro`.
-- `/backup` is the portrait where hovering magnifies the thumbnails (`<Home mosaic />`).
-- `/classic` is the earliest hero, contour map and image trail (`<Home />`).
-- `/test` is the home page with editorial type (a serif italic beside the bold sans).
-- `/work-classic/<project>/` is the project page as it was before the bento grid. To switch back,
-  copy `src/pages/work-classic/[slug].astro` over `src/pages/work/[slug].astro` and change its
-  `/work-classic/` links back to `/work/`.
+- `/` is the home page: black, with everything large on it drawn in rings, like an engraving. Your
+  portrait comes first; every few seconds a wave runs through it and leaves one of your projects,
+  then you again. All other pages are made the same way.
+- `/liquid` is the home page before that: a magazine cover, with your portrait made of project
+  thumbnails. To switch back, copy `src/pages/liquid.astro` over `src/pages/index.astro` and take
+  `title="Home, cover version" noindex` out of it. The work, about, playground, stack and contact
+  pages that went with it are in the Git history, in the commit "projects fix" (`d4682bb`).
+- `/work-v1/<project>/` is the project page before the present one and `/playground-classic` the
+  Playground before. To switch back, copy `src/pages/work-v1/[slug].astro` over
+  `src/pages/work/[slug].astro`, or `src/pages/playground-classic.astro` over
+  `src/pages/playground.astro`, take the word `noindex` out of it, and in the project page turn
+  every `/work-v1/` into `/work/`.
+- Older still: `/backup-ring`, `/backup-strip`, `/backup` and `/classic` (home pages), `/test` and
+  `/testv2` (experiments), and `/work-classic/<project>/` (a project page).
 
 The backups and tests only open on your own computer (`npm run dev`). They are left out of the
 built site (`localOnly` in `astro.config.mjs`), so online they answer "not found", and they are
@@ -116,7 +116,9 @@ hidden from search engines.
 Messages are forwarded to your inbox by FormSubmit (set in `src/data/site.ts` under `contactForm`).
 The very first message makes FormSubmit send you an "activate" email; click its link once and the
 form is live. After activating, FormSubmit gives you a random code you can use in place of the
-email address in the endpoint, so the address is not visible in the page source.
+email address in the endpoint, so the address is not visible in the page source. `page`, right under
+it, is where the form is once online (https://alexmenzies.vercel.app/contact/); change it along with
+the address of the site.
 
 ## Put it online
 
@@ -127,9 +129,10 @@ itself; `vercel.json` only sets how long browsers keep the files). That is why `
 brings `node_modules` back and `npm run build` makes a fresh `dist` whenever you want to check the
 finished site. (`netlify.toml` is left from when the site was on Netlify; Vercel ignores it.)
 
-Once you have a domain, set it as `SITE_URL` when building (for example
-`SITE_URL=https://yourdomain.com npm run build`, or as an environment variable at your host).
-It is used for the canonical link and the social-share image address.
+The site takes itself to be at https://alexmenzies.vercel.app; that address goes into the canonical
+links and the social-share pictures. Once you have a domain of your own, change it in
+`astro.config.mjs` (or set `SITE_URL` as an environment variable at your host), and `page` of the
+contact form in `src/data/site.ts`.
 
 ## The `migration` folder
 

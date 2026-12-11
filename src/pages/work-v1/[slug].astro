@@ -1,0 +1,370 @@
+---
+// The project page before the present one (src/pages/work/[slug].astro), as a backup: /work-v1/<project>/,
+// only in npm run dev. At the top its cover hangs over its name; rings run out from the logo and draw both, first in lines, right behind
+// them the picture itself. Then what it was about and the rest of its pictures, which unfold and stretch
+// (src/scripts/stretch.ts). At the end the next project hangs the same way, in lines until the pointer is
+// on it.
+import { Image, getImage } from 'astro:assets';
+import { render } from 'astro:content';
+import type { ImageMetadata } from 'astro';
+import { getWork, type Project } from '../../lib/work';
+import { rows } from '../../lib/rows';
+import Base from '../../layouts/Base.astro';
+import LinesHead from '../../components/LinesHead.astro';
+import Arrow from '../../components/Arrow.astro';
+import { stack } from '../../data/site';
+
+export async function getStaticPaths() {
+  const work = await getWork();
+  return work.map((entry) => ({ params: { slug: entry.id }, props: { entry } }));
+}
+interface Props {
+  entry: Project;
+}
+const { entry } = Astro.props;
+const { title, tagline, category, tags, tools, cover, gallery, link, video, accent, number } = entry.data;
+const { Content } = await render(entry);
+
+const all = await getWork();
+const here = all.findIndex((p) => p.id === entry.id);
+const next = all[(here + 1) % all.length];
+const prev = all[(here - 1 + all.length) % all.length];
+const pad = (n: number) => String(n).padStart(2, '0');
+const hex = accent?.toUpperCase();
+
+// the tools, with their logo where the Stack page has one
+const icons = import.meta.glob<string>('../../assets/stack/*.svg', { query: '?raw', import: 'default', eager: true });
+const toolList = tools.map((name) => {
+  const hit = stack.find((s) => s.name.toLowerCase() === name.toLowerCase());
+  return { name, svg: hit ? (icons[`../../assets/stack/${hit.icon}.svg`] ?? '') : '' };
+});
+
+const embed = video
+  ? video.provider === 'youtube'
+    ? `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&mute=1&loop=1&playlist=${video.id}&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3`
+    : `https://player.vimeo.com/video/${video.id}?muted=1&autoplay=1&autopause=0&loop=1&dnt=1`
+  : null;
+
+/** A picture in the viewer. */
+const full = async (img: ImageMetadata) => (await getImage({ src: img, width: Math.min(img.width, 2560), format: 'webp', quality: 84 })).src;
+const total = gallery.length + 1;
+const alt = (n: number) => `${title} — ${category}, image ${n} of ${total}`;
+const shape = ({ width, height }: ImageMetadata) => width / height;
+
+// the rest of its pictures fill their rows exactly, a big row and a small one in turn (on phones they
+// stand under each other, two upright ones side by side)
+const shots = await Promise.all(gallery.map(async (img, i) => ({ img, n: i + 2, ar: Math.min(2.4, Math.max(0.62, shape(img))), large: await full(img), style: '', alone: false })));
+for (const [size, want, most] of [['', [0.5, 0.34], 4], ['p', [0.8, 0.62], 2]] as const) {
+  for (const { from, to, full } of rows(shots.map((s) => s.ar), [...want], most, 1.7)) {
+    for (const s of shots.slice(from, to)) {
+      // (one that stands alone in its row takes all of it, unless it is an upright one)
+      const alone = to - from === 1 && s.ar >= 1.2;
+      if (!size) s.alone = to - from === 1;
+      const w = alone ? '100%' : `calc((100% - ${to - from - 1} * var(--pj-gap)) * ${(s.ar / full).toFixed(5)} - 0.02px)`;
+      s.style += `--${size}w:${w};--${size}ar:${(alone && !size ? Math.max(s.ar, 1.7) : s.ar).toFixed(3)};`;
+    }
+  }
+}
+---
+
+<Base title={`${title} · ${category}`} description={tagline} image={cover} accent={accent} noindex>
+  <article>
+    <LinesHead title={title} hung shows={[{ src: '', real: true }]}>
+      <button slot="picture" class="lh__pic" type="button" data-lines-pic data-lightbox={await full(cover)} data-alt={alt(1)} data-cursor="Zoom" style={`--ar:${shape(cover).toFixed(3)}`} aria-label={`Open image 1 of ${total}`}>
+        <Image src={cover} alt={alt(1)} widths={[640, 960, 1280, 1800, 2400]} sizes="(min-width: 760px) min(70vw, 100vh), 100vw" quality={82} loading="eager" fetchpriority="high" />
+      </button>
+      <p class="lh__lead">{tagline}</p>
+      <span class="mono pj__cat">{category}</span>
+      <nav class="pj__nav mono" aria-label="Projects">
+        <a class="pj__all" href="/work/">All work</a>
+        <a class="step pj__step" href={`/work-v1/${prev.id}/`} data-step="prev" aria-label={`Previous project: ${prev.data.title}`}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8H3.5M7.5 4 3.5 8l4 4"></path></svg>
+        </a>
+        <a class="step pj__step" href={`/work-v1/${next.id}/`} data-step="next" aria-label={`Next project: ${next.data.title}`}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9.5M8.5 4l4 4-4 4"></path></svg>
+        </a>
+        <span class="pj__at">{pad(number)} / {pad(all.length)}</span>
+      </nav>
+    </LinesHead>
+
+    <div class="pj wrap grid">
+      <div class="pj__story pretty" data-reveal><Content /></div>
+      <dl class="pj__facts" data-reveal data-delay="0.1">
+        <div>
+          <dt class="mono">What</dt>
+          <dd>{tags.map((t) => <a class="pj__link" href={`/work/?filter=${encodeURIComponent(t)}`}>{t}</a>)}</dd>
+        </div>
+        {toolList.length > 0 && (
+          <div>
+            <dt class="mono">Made with</dt>
+            <dd>
+              {toolList.map((t) => (
+                <span class="pj__tool">
+                  {t.svg && <span class="pj__icon" aria-hidden="true" set:html={t.svg} />}
+                  {t.name}
+                </span>
+              ))}
+            </dd>
+          </div>
+        )}
+        {hex && (
+          <div>
+            <dt class="mono">Colour</dt>
+            <dd>
+              <button class="pj__colour" type="button" data-copy={hex} aria-label={`Copy the project's colour, ${hex}`}>
+                <span class="pj__swatch" aria-hidden="true" style={`background:${hex}`}></span>
+                <span data-copy-label>{hex}</span>
+              </button>
+            </dd>
+          </div>
+        )}
+        {link && (
+          <div>
+            <dt class="mono">Live</dt>
+            <dd>
+              <a class="pj__link pj__link--out" href={link.url} target="_blank" rel="noopener">{link.label}<Arrow class="pj__arrow" /></a>
+            </dd>
+          </div>
+        )}
+      </dl>
+    </div>
+
+    {(shots.length > 0 || embed) && (
+      <div class="pj__shots wrap" data-stretch>
+        {embed && (
+          <div class="pj__film" data-reveal="clip">
+            <iframe src={embed} title={`${title} — video`} loading="lazy" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>
+          </div>
+        )}
+        {shots.map((s) => (
+          <button
+            class="pj__shot"
+            type="button"
+            style={s.style}
+            data-lightbox={s.large}
+            data-alt={alt(s.n)}
+            data-cursor="Zoom"
+            data-stretch-frame
+            data-ripple={s.alone ? '' : undefined}
+            aria-label={`Open image ${s.n} of ${total}`}
+          >
+            <Image src={s.img} alt={alt(s.n)} widths={[480, 800, 1200, 1800, 2400]} sizes="(min-width: 760px) 62vw, 100vw" quality={82} loading="lazy" />
+          </button>
+        ))}
+      </div>
+    )}
+  </article>
+
+  <LinesHead title={next.data.title} next hung shows={[{ src: '' }, { src: '', real: true }]}>
+    <span slot="picture" class="lh__pic" data-lines-pic style={`--ar:${shape(next.data.cover).toFixed(3)}`}>
+      <Image src={next.data.cover} alt="" widths={[640, 960, 1280, 1800, 2400]} sizes="(min-width: 760px) min(70vw, 100vh), 100vw" quality={82} loading="lazy" />
+    </span>
+    <p class="lh__lead">{next.data.tagline}</p>
+    <span class="mono pj__cat">{next.data.category}</span>
+    <span class="pj__nav mono"><span class="pj__next">Next project <Arrow /></span> <span class="pj__at">{pad(next.data.number)} / {pad(all.length)}</span></span>
+    <a slot="over" class="pj__go" href={`/work-v1/${next.id}/`} data-lines-go data-cursor="Next" aria-label={`Next project: ${next.data.title}`}></a>
+  </LinesHead>
+</Base>
+
+<script>
+  // the colour copies its hex code
+  document.querySelectorAll<HTMLElement>('[data-copy]').forEach((btn) => {
+    const label = btn.querySelector<HTMLElement>('[data-copy-label]');
+    btn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(btn.dataset.copy || '');
+        if (label) {
+          label.textContent = 'Copied';
+          setTimeout(() => (label.textContent = btn.dataset.copy || ''), 1400);
+        }
+      } catch {}
+    });
+  });
+
+  // left / right arrow keys step through the projects
+  addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || document.documentElement.classList.contains('menu-open')) return;
+    const target = e.target as HTMLElement | null;
+    if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+    const link = document.querySelector<HTMLAnchorElement>(e.key === 'ArrowRight' ? '[data-step="next"]' : e.key === 'ArrowLeft' ? '[data-step="prev"]' : 'x-none');
+    if (link) link.click();
+  });
+</script>
+
+<style>
+  /* ---------- the row under the name ---------- */
+  .pj__nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    white-space: nowrap;
+  }
+  .pj__all {
+    margin-right: 0.9rem;
+  }
+  /* the arrows step through the projects (the keyboard's arrow keys do the same) */
+  .pj__step {
+    margin-block: -0.6rem;
+  }
+  .pj__at {
+    margin-left: 0.7rem;
+  }
+  .pj__next {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6em;
+    color: var(--fg);
+  }
+  .pj__next :global(.arrow) {
+    width: 0.8em;
+    height: 0.8em;
+  }
+  .pj__go {
+    position: absolute;
+    inset: 0;
+    outline-offset: -6px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .pj__all:hover {
+      color: var(--fg);
+    }
+  }
+
+  /* ---------- what it was about ---------- */
+  .pj {
+    --pj-gap: clamp(0.75rem, 1.6vw, 1.75rem);
+    row-gap: 3rem;
+    padding-block: clamp(4.5rem, 9vw, 9.5rem) clamp(3.5rem, 7vw, 7.5rem);
+  }
+  .pj__story {
+    grid-column: 1 / span 7;
+    font-size: clamp(1.5rem, 1rem + 1.9vw, 3.1rem);
+    font-weight: 600;
+    line-height: 1.12;
+    letter-spacing: -0.035em;
+  }
+  .pj__story :global(p + p) {
+    margin-top: 0.7em;
+  }
+  .pj__facts {
+    grid-column: 9 / -1;
+  }
+  .pj__facts > div {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr);
+    align-items: baseline;
+    gap: 1rem;
+    padding-block: 0.85rem;
+    border-top: 1px solid var(--line-2);
+  }
+  .pj__facts > div:last-child {
+    border-bottom: 1px solid var(--line-2);
+  }
+  .pj__facts dt {
+    color: var(--fg-3);
+  }
+  .pj__facts dd {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 1.1rem;
+    font-weight: 500;
+    letter-spacing: -0.015em;
+  }
+  .pj__tool,
+  .pj__colour,
+  .pj__link--out {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6em;
+  }
+  .pj__icon {
+    --knock: var(--bg);
+    width: 1.35em;
+    height: 1.35em;
+  }
+  .pj__icon :global(svg) {
+    width: 100%;
+    height: 100%;
+  }
+  .pj__colour {
+    letter-spacing: inherit;
+    font-weight: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+  .pj__swatch {
+    width: 1.05em;
+    height: 1.05em;
+    border-radius: 50%;
+  }
+  .pj__facts :global(.pj__arrow) {
+    width: 0.7em;
+    height: 0.7em;
+    transition: transform 0.5s var(--ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .pj__link:hover,
+    .pj__colour:hover [data-copy-label] {
+      animation: plates 0.7s var(--ease-out);
+    }
+    .pj__link:hover :global(.pj__arrow) {
+      transform: translate(0.16em, -0.16em);
+    }
+  }
+
+  /* ---------- its other pictures ---------- */
+  .pj__shots {
+    overflow-x: clip;
+    --pj-gap: clamp(0.75rem, 1.6vw, 1.75rem);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--pj-gap);
+    padding-bottom: clamp(4.5rem, 9vw, 9.5rem);
+  }
+  .pj__shot {
+    position: relative;
+    isolation: isolate;
+    flex: 0 0 var(--w);
+    aspect-ratio: var(--ar);
+    overflow: clip;
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+  .pj__shot :global(img) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .pj__film {
+    flex: 0 0 100%;
+    aspect-ratio: 16 / 9;
+    overflow: clip;
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+  .pj__film iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+
+  @media (max-width: 900px) {
+    .pj__story,
+    .pj__facts {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (max-width: 760px) {
+    .pj__shot {
+      flex-basis: var(--pw);
+      aspect-ratio: var(--par);
+    }
+    .pj__cat,
+    .pj__all {
+      display: none;
+    }
+    .pj__nav {
+      align-self: start;
+    }
+  }
+</style>

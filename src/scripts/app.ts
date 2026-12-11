@@ -1,9 +1,14 @@
 // Runs on every page.
 import { initSmoothScroll, initReveals, initMarquees, initMagnetic, initTilt, initCounters, initFit, ScrollTrigger } from './motion';
-import { initCursor, initAccent, initClock, initRotators, initMenu, initLightbox, initImages, initTheme, initScramble, initPulseColours } from './ui';
+import { initCursor, initAccent, initClock, initRotators, initLightbox, initImages, initTheme, initScramble, initPulseColours } from './ui';
+import { initMenu } from './menu';
 import { initWordmark } from './wordmark';
 import { runLoader } from './loader';
 import { initFields } from './field';
+import { initStrings } from './strings';
+import { initGlow } from './glow';
+import { initRipple } from './ripple';
+import { initStretch } from './stretch';
 
 // ScrollTrigger re-measures every scroll animation by itself on DOMContentLoaded and on load, and
 // each re-measure restyles every animated element on the page: those fell right in the middle of
@@ -73,11 +78,18 @@ function start() {
   initCounters();
   initRotators();
   initPulseColours();
+  initStrings();
+  initGlow();
+  initRipple();
+  initStretch();
   initImages();
   // start states are set: show the page
   document.documentElement.classList.add('is-ready');
   ScrollTrigger.refresh();
   measuredHeight = document.documentElement.scrollHeight;
+  // the intro leaves once what the page shows first is there: on most pages lines.ts says so (on the
+  // Playground playground.ts)
+  if (!document.querySelector('[data-lines], [data-pg]')) window.intro?.ready();
 }
 
 document.fonts?.ready.then(() => requestAnimationFrame(remeasureIfMoved));

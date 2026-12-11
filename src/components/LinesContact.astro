@@ -1,0 +1,169 @@
+---
+// The end of most pages: "Have a cool project?" across the page, and one of its o's is the button.
+// Rings run out from it and draw the letters (src/scripts/lines-contact.ts). Without the script (or
+// WebGL, or with reduced motion): plain type with the button under it. (404.astro uses it too, with
+// words of its own: `first`, it opens the page, and the rings run out from the button as it does.)
+import Arrow from './Arrow.astro';
+
+/** A line: how wide it is set against its height, and which of its letters (counted from 0) is the button. */
+interface Line {
+  text: string;
+  shape: number;
+  button?: number;
+}
+interface Props {
+  heading?: string;
+  label?: string;
+  href?: string;
+  /** its lines on wide screens, and on phones */
+  wide?: Line[];
+  narrow?: Line[];
+  first?: boolean;
+}
+const {
+  heading = 'Have a cool project?',
+  label = 'Let’s talk',
+  href = '/contact/',
+  wide = [{ text: 'Have a cool', shape: 6.2 }, { text: 'project?', shape: 6.2, button: 2 }],
+  narrow = [{ text: 'Have a', shape: 3.35 }, { text: 'cool', shape: 2.95, button: 1 }, { text: 'project?', shape: 4.7 }],
+  first = false,
+} = Astro.props;
+const Heading = first ? 'h1' : 'h2';
+---
+
+<section class:list={['ct', first && 'ct--first']} data-ct data-ct-first={first ? '' : undefined}>
+  <canvas class="ct__canvas" data-ct-canvas aria-hidden="true"></canvas>
+  <Heading class="sr-only">{heading}</Heading>
+  <div class="ct__in" aria-hidden="true">
+    {([['wide', wide], ['narrow', narrow]] as const).map(([size, lines]) => (
+      <div class={`ct__lines ct__lines--${size}`}>
+        {lines.map((l) => (
+          <p class="ct__line" data-ct-line={l.button ?? ''} style={`--shape:${l.shape}`}>{l.text}</p>
+        ))}
+      </div>
+    ))}
+  </div>
+  <a class="ct__btn" href={href} data-ct-btn data-magnetic="0.3">
+    <span class="ct__face"><span>{label}</span><Arrow class="ct__arrow" /></span>
+  </a>
+  <slot />
+</section>
+
+<script>
+  import { initContact } from '../scripts/lines-contact';
+  initContact();
+</script>
+
+<style>
+  .ct {
+    --u: calc(100vw - 2 * var(--gutter));
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    min-height: 100svh;
+    padding: clamp(5rem, 9vw, 9rem) var(--gutter);
+    overflow: clip;
+  }
+  .ct__canvas {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+  }
+  .ct__in {
+    justify-self: stretch;
+  }
+  .ct__lines {
+    display: grid;
+    gap: calc(var(--u) * 0.016);
+  }
+  .ct__lines--narrow {
+    display: none;
+  }
+  .ct__line {
+    height: calc(var(--u) / var(--shape));
+    font-size: calc(var(--u) / var(--shape) * 1.32);
+    font-weight: 900;
+    font-stretch: 75%;
+    line-height: 0.74;
+    letter-spacing: -0.02em;
+    text-align: center;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .ct__btn {
+    margin-top: 3rem;
+    color: var(--ink);
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    border-radius: 50%;
+    touch-action: manipulation;
+  }
+  /* what moves with the pointer is the button, what grows and turns is its face */
+  .ct__face {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45em;
+    width: 11rem;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--fg);
+    font-size: clamp(0.95rem, 0.7rem + 0.75vw, 1.6rem);
+    line-height: 1;
+    white-space: nowrap;
+    rotate: -8deg;
+    transition:
+      background-color 0.4s var(--ease-out),
+      scale 0.6s var(--ease-out);
+  }
+  .ct__face :global(.ct__arrow) {
+    width: 0.7em;
+    height: 0.7em;
+    transition: transform 0.5s var(--ease-out);
+  }
+  .ct__btn:focus-visible {
+    outline-offset: 8px;
+  }
+  .ct--first .ct__face {
+    font-size: clamp(1.1rem, 2.1vw, 3rem);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .ct__btn:hover .ct__face {
+      scale: 1.06;
+    }
+    .ct__btn:hover :global(.ct__arrow) {
+      transform: translate(0.16em, -0.16em);
+    }
+  }
+  .ct:global(.is-live) .ct__canvas {
+    opacity: 1;
+  }
+  .ct:global(.is-live) .ct__line {
+    color: transparent;
+  }
+  .ct:global(.is-live) .ct__btn {
+    position: absolute;
+    margin: 0;
+  }
+  .ct:global(.is-live) .ct__face {
+    width: 100%;
+  }
+  @media (max-width: 640px), (max-aspect-ratio: 4 / 5) {
+    .ct:not(.ct--first) {
+      min-height: 0;
+      padding-block: 6.5rem;
+    }
+    .ct__lines--wide {
+      display: none;
+    }
+    .ct__lines--narrow {
+      display: grid;
+      gap: calc(var(--u) * 0.03);
+    }
+  }
+</style>

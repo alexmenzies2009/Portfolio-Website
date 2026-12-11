@@ -1,0 +1,378 @@
+---
+// The work section of the home page: project covers as tall strips side by side, dark until the pointer is on
+// one, which swells open in colour; the edges between them give and swing like elastic. On touch
+// screens the stage stays put and scrolling opens them one after another (src/scripts/strips.ts).
+// Without the script (or WebGL, or with reduced motion) it is a plain accordion, and on narrow screens
+// a plain list.
+import { Image } from 'astro:assets';
+import Arrow from './Arrow.astro';
+import Pill from './Pill.astro';
+import { getWork } from '../lib/work';
+import { tintOf } from '../lib/palette';
+import { site } from '../data/site';
+
+// In this order (dark and bright ones in turn). `focus`: the spot in the cover that a shut strip shows
+// (0 to 1, across and down), if that is not the middle.
+const picks: { slug: string; focus?: [number, number] }[] = [
+  { slug: 'astroflame', focus: [0.4, 0.42] },
+  { slug: 'blue2purple' },
+  { slug: 'the-joker' },
+  { slug: 'luminus', focus: [0.56, 0.5] },
+  { slug: 'the-batman', focus: [0.5, 0.46] },
+  { slug: 'hairspace', focus: [0.52, 0.6] },
+  { slug: 'spacecat', focus: [0.5, 0.38] },
+  { slug: 'beat-invasion', focus: [0.54, 0.55] },
+  { slug: 'f1' },
+  { slug: 'back-to-school', focus: [0.5, 0.42] },
+];
+const work = await getWork();
+const strips = picks
+  .map(({ slug, focus }) => ({ entry: work.find((p) => p.id === slug), focus: focus ?? [0.5, 0.5] }))
+  .flatMap(({ entry, focus }) => (entry ? [{ ...entry.data, id: entry.id, focus }] : []));
+const pad = (n: number) => String(n).padStart(2, '0');
+---
+
+<section class="work wrap section">
+  <header class="work__head grid">
+    <h2 class="work__title display" data-split="chars">Selected work</h2>
+    <div class="work__side">
+      <p class="work__intro pretty" data-split>{site.workIntro}</p>
+      <div data-reveal>
+        <Pill href="/work/" label={`See all ${work.length} projects`} />
+      </div>
+    </div>
+  </header>
+
+  <div class="strips" data-strips style={`--n:${strips.length}`}>
+    <div class="strips__stage" data-strips-stage>
+      <canvas class="strips__canvas" data-strips-canvas aria-hidden="true"></canvas>
+      <ul class="strips__list">
+        {strips.map((s, i) => (
+          <li class="strip" data-strip data-focus={s.focus.join(' ')} style={`--tint:${tintOf(s.tags[0])}`}>
+            <a class="strip__link" href={`/work/${s.id}/`} data-project-link data-tint={s.accent ?? ''} data-cursor="View">
+              <Image class="strip__img" src={s.cover} alt="" widths={[800, 1300, 1900]} sizes="(min-width: 760px) 60vw, 100vw" quality={78} loading="lazy" style={`object-position:${s.focus[0] * 100}% ${s.focus[1] * 100}%`} />
+              <div class="strip__spine" aria-hidden="true">
+                <span class="mono strip__num">{pad(i + 1)}</span>
+                <span class="strip__name" data-strip-name>{s.title}</span>
+              </div>
+              <div class="strip__cap" data-strip-cap>
+                <span class="mono strip__cat">{s.category}</span>
+                <h3 class="strip__title">{s.title}<Arrow class="strip__arrow" /></h3>
+              </div>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { initStrips } from '../scripts/strips';
+  initStrips();
+</script>
+
+<style>
+  .work {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(2rem, 4vw, 4rem);
+  }
+  .work__head {
+    row-gap: clamp(1.25rem, 2.5vw, 2.5rem);
+    align-items: end;
+  }
+  .work__title {
+    --wdth: 80;
+    grid-column: 1 / span 8;
+    font-size: var(--fs-display);
+  }
+  .work__side {
+    grid-column: 9 / -1;
+    display: grid;
+    gap: 1.5rem;
+    justify-items: start;
+    padding-bottom: 0.4rem;
+  }
+  .work__intro {
+    color: var(--fg-2);
+    max-width: 34ch;
+  }
+  @media (max-width: 900px) {
+    .work__title,
+    .work__side {
+      grid-column: 1 / -1;
+    }
+  }
+
+  /* ---------- the strips ---------- */
+  .strips__stage {
+    position: relative;
+    height: clamp(26rem, 76svh, 56rem);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .strips__canvas {
+    display: none;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .strips__list {
+    height: 100%;
+  }
+  .strip__link {
+    position: absolute;
+    inset: 0;
+    display: block;
+    color: #fff;
+    outline: none;
+  }
+  /* shut: the number at the top, the name running up the side like on the spine of a book */
+  .strip__spine {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    padding-block: 1.15rem 1.3rem;
+    transition: opacity 0.35s var(--ease-out);
+  }
+  .strip__num {
+    opacity: 0.7;
+  }
+  .strip__name {
+    writing-mode: vertical-rl;
+    rotate: 180deg;
+    font-size: clamp(1.1rem, 0.7rem + 0.75vw, 1.75rem);
+    font-weight: 700;
+    font-stretch: 80%;
+    line-height: 1;
+    letter-spacing: -0.015em;
+    white-space: nowrap;
+  }
+  /* open: what it is, and its name */
+  .strip__cap {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    display: grid;
+    justify-items: start;
+    gap: clamp(0.6rem, 1vw, 0.9rem);
+    padding: clamp(1.1rem, 2vw, 2.1rem);
+    opacity: 0;
+    transform: translateY(0.9rem) rotate(0.1deg);
+    transition:
+      opacity 0.2s var(--ease-out),
+      transform 0.2s var(--ease-out);
+  }
+  .strip__cat {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75em;
+    white-space: nowrap;
+  }
+  .strip__cat::before {
+    content: '';
+    width: 0.6em;
+    height: 0.6em;
+    border-radius: 50%;
+    background: var(--tint);
+  }
+  .strip__title {
+    display: flex;
+    gap: 0.22em;
+    font-size: clamp(2.1rem, 1rem + 3.4vw, 5rem);
+    font-weight: 650;
+    line-height: 0.95;
+    letter-spacing: -0.045em;
+    white-space: nowrap;
+  }
+  .strip__title :global(.strip__arrow) {
+    width: 0.36em;
+    height: 0.36em;
+    margin-top: 0.16em;
+    opacity: 0.85;
+  }
+
+  .strip__img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: grayscale(1) brightness(0.42);
+    transition: filter 0.5s var(--ease-out);
+  }
+  /* the keyboard is on it (which opens it) */
+  .strip__link:focus-visible::after {
+    content: '';
+    position: absolute;
+    inset: 6px;
+    z-index: 2;
+    border: 2px solid #fff;
+    border-radius: calc(var(--radius) - 6px);
+  }
+
+  /* ---------- without the script ---------- */
+  .strips:not(:global(.is-live)) .strips__list {
+    display: flex;
+    gap: clamp(5px, 0.5vw, 9px);
+  }
+  .strips:not(:global(.is-live)) .strip {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    border-radius: var(--radius);
+    background: #121213;
+    transition: flex-grow 0.6s var(--ease-out);
+  }
+  .strips:not(:global(.is-live)) .strip__spine,
+  .strips:not(:global(.is-live)) .strip__cap {
+    z-index: 1;
+  }
+  .strips:not(:global(.is-live)) .strip__link::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: linear-gradient(to bottom, transparent 48%, rgb(0 0 0 / 0.72));
+  }
+  /* the first one is open until the pointer (or the keyboard) is on another */
+  @media (min-width: 761px) {
+    .strips:not(:global(.is-live)) .strips__list:not(:hover, :focus-within) .strip:first-child,
+    .strips:not(:global(.is-live)) .strip:is(:hover, :focus-within) {
+      flex-grow: 11.5;
+    }
+    .strips:not(:global(.is-live)) .strips__list:not(:hover, :focus-within) .strip:first-child .strip__img,
+    .strips:not(:global(.is-live)) .strip:is(:hover, :focus-within) .strip__img {
+      filter: none;
+    }
+    .strips:not(:global(.is-live)) .strips__list:not(:hover, :focus-within) .strip:first-child .strip__spine,
+    .strips:not(:global(.is-live)) .strip:is(:hover, :focus-within) .strip__spine {
+      opacity: 0;
+    }
+    .strips:not(:global(.is-live)) .strips__list:not(:hover, :focus-within) .strip:first-child .strip__cap,
+    .strips:not(:global(.is-live)) .strip:is(:hover, :focus-within) .strip__cap {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  /* narrow screens: all of them open, below each other */
+  @media (max-width: 760px) {
+    .strips:not(:global(.is-live)) .strips__stage {
+      height: auto;
+    }
+    .strips:not(:global(.is-live)) .strips__list {
+      flex-direction: column;
+    }
+    .strips:not(:global(.is-live)) .strip {
+      flex: none;
+      aspect-ratio: 4 / 3;
+    }
+    .strips:not(:global(.is-live)) .strip__img {
+      filter: none;
+    }
+    .strips:not(:global(.is-live)) .strip__spine {
+      display: none;
+    }
+    .strips:not(:global(.is-live)) .strip__cap {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* ---------- with it: the pictures are drawn on the canvas, and these are moved along with them.
+     Each covers the ones before it, so what can be clicked is what is seen. Sizes set by strips.ts:
+     --shut and --open, how wide (or, on top of each other, how high) a strip is shut and open ---------- */
+  .strips:global(.is-live) .strips__stage {
+    overflow: clip;
+  }
+  .strips:global(.is-live) .strips__canvas {
+    display: block;
+  }
+  .strips:global(.is-live) .strip {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: calc(var(--open) * 1.06);
+    height: 100%;
+    will-change: transform;
+  }
+  .strips:global(.is-live) .strip__img {
+    display: none;
+  }
+  .strips:global(.is-live) .strip__spine {
+    right: auto;
+    width: var(--shut);
+    will-change: opacity;
+  }
+  .strips:global(.is-live) .strip__cap {
+    will-change: transform, opacity;
+  }
+  .strips:global(.is-live) .strip__link:focus-visible::after {
+    right: auto;
+    width: calc(var(--open) - 12px);
+  }
+  .strips:global(.is-live) .strip:global(.is-open) .strip__spine {
+    opacity: 0;
+  }
+  .strips:global(.is-live) .strip:global(.is-open) .strip__cap {
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity 0.5s 0.16s var(--ease-out),
+      transform 0.9s 0.16s var(--ease-out);
+  }
+  /* until they have come up */
+  .strips:global(.is-live):not(:global(.is-up)) .strip__spine {
+    opacity: 0;
+  }
+  /* on top of each other */
+  .strips:global(.is-rows) .strip {
+    width: 100%;
+    height: calc(var(--open) * 1.06);
+  }
+  .strips:global(.is-rows) .strip__spine {
+    right: 0;
+    bottom: auto;
+    width: auto;
+    height: var(--shut);
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 1.1rem;
+    padding: 0 1.1rem;
+  }
+  .strips:global(.is-rows) .strip__name {
+    writing-mode: horizontal-tb;
+    rotate: none;
+    font-size: clamp(1rem, calc(var(--shut) * 0.46), 1.5rem);
+  }
+  .strips:global(.is-rows) .strip__cap {
+    bottom: auto;
+    top: 0;
+    align-content: end;
+    height: var(--open);
+  }
+  .strips:global(.is-rows) .strip__link:focus-visible::after {
+    right: 6px;
+    bottom: auto;
+    width: auto;
+    height: calc(var(--open) - 12px);
+  }
+  /* touch screens: the stage stays put while this much is scrolled */
+  @media (hover: none) {
+    .strips:global(.is-live) {
+      height: calc(100svh - var(--header-h) + var(--n) * 18svh);
+    }
+    .strips:global(.is-live) .strips__stage {
+      position: sticky;
+      top: var(--header-h);
+      height: calc(100svh - var(--header-h) - 1rem);
+    }
+  }
+</style>

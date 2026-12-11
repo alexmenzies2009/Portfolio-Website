@@ -1,18 +1,29 @@
 ---
-// Home page. The hero is set as a magazine cover: the portrait built from project thumbnails, with
-// projects stepping out of it as clickable cards (src/scripts/emerge.ts), and a wave of water every
-// few seconds that shows the real photo under it (src/scripts/liquid.ts; the drop that followed the
-// pointer and the tap are switched off there, INTERACTIVE); the Work section's cards stand on a
-// turning 3D ring (src/scripts/ring.ts).
-// Earlier versions and tests are kept for local use only (LOCAL_ONLY in astro.config.mjs):
-//   /test          this page with editorial type (src/pages/test.astro)
-//   /testv2        this page plus a line running through every section (src/pages/testv2.astro)
-//   /liquid        where this page was made, now the same as it (src/pages/liquid.astro)
-//   /backup-ring   the previous home page: the same without the cover and the water (src/pages/backup-ring.astro)
-//   /backup-strip  the previous home page: moving strip under the hero, cards in a sideways row
-//   /backup        the portrait with the hover lens instead of the cards (src/pages/backup.astro)
-//   /classic       the contour map and image trail (src/pages/classic.astro)
-import Home from '../components/Home.astro';
+// Home page. Everything on it, as on every other page, is drawn in lines like an engraving
+// (src/scripts/engrave.ts): the portrait and the name at the top, the sentence about Alex, the question
+// at the end. In between: the services, and the work as strips that swell open.
+// Earlier versions and tests are kept for local use only (LOCAL_ONLY in astro.config.mjs); to bring
+// one back, put the <Home ... /> line of its page here instead:
+//   /liquid        the previous home page: a magazine cover, the portrait made of project thumbnails
+//                  with projects stepping out of it, and water running down it
+//   /backup-ring   the one before: the same without the cover and the water
+//   /backup-strip  the one before that: moving strip under the hero, cards in a sideways row
+//   /backup        the portrait with the hover lens instead of the cards
+//   /classic       the earliest: the contour map and image trail
+//   /test          /backup-ring with editorial type
+//   /testv2        /backup-ring plus a line running through every section
+import Base from '../layouts/Base.astro';
+import LinesHero from '../components/LinesHero.astro';
+import LinesAbout from '../components/LinesAbout.astro';
+import LinesServices from '../components/LinesServices.astro';
+import WorkStrips from '../components/WorkStrips.astro';
+import LinesContact from '../components/LinesContact.astro';
 ---
 
-<Home emerge ring liquid cover />
+<Base>
+  <LinesHero />
+  <LinesAbout />
+  <LinesServices />
+  <WorkStrips />
+  <LinesContact />
+</Base>

@@ -1,125 +1,165 @@
 ---
+// All projects: their number, drawn huge at the top (a filter sends a wave through it that leaves its
+// own name behind), and the covers in rows, big ones and small ones in turn, each in its own
+// proportions; they stretch open like the strips on the home page (src/scripts/stretch.ts). Or as a list
+// of names, with the cover of the one under the pointer behind it (src/scripts/stretch-list.ts).
+import { Image } from 'astro:assets';
 import { getWork } from '../../lib/work';
 import Base from '../../layouts/Base.astro';
-import PageHead from '../../components/PageHead.astro';
-import ProjectCard from '../../components/ProjectCard.astro';
-import ContactCta from '../../components/ContactCta.astro';
-import { site, tintFor } from '../../data/site';
-import { tintOf } from '../../lib/palette';
+import LinesHead from '../../components/LinesHead.astro';
+import LinesContact from '../../components/LinesContact.astro';
+import { site } from '../../data/site';
 
 const work = await getWork();
-// Filter buttons, in this order. A project shows under a filter when its "tags" include it.
+// The filters, in this order. A project shows under one when its "tags" include it.
 const FILTERS = ['Branding', 'Design', 'Print', 'UI/UX', 'Animation', 'AI'];
 const count = (tag: string) => work.filter((p) => p.data.tags.includes(tag)).length;
-// the cards of one row do not all open at once: each takes one of four short waits, in a shuffled
-// order that changes from row to row (a fixed shuffle, so every build is the same)
-let seed = 7;
-const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
-const waits = work.map(() => 0);
-for (let row = 0; row < work.length; row += 4) {
-  const order = [0, 0.14, 0.28, 0.42].sort(() => rand() - 0.5);
-  for (let k = 0; k < 4 && row + k < work.length; k++) waits[row + k] = order[k];
-}
+const pad = (n: number) => String(n).padStart(2, '0');
+/** A cover's own shape, within reason. */
+const shape = ({ width, height }: { width: number; height: number }) => Math.min(1.85, Math.max(0.82, width / height));
 ---
 
 <Base title="Work" description={site.allWorkIntro}>
-  <PageHead
-    title={['All', 'projects']}
-    count={work.length}
-    intro={site.allWorkIntro}
-    slides={work.slice(0, 12).map((p) => ({ label: p.data.title, image: p.data.cover, href: `/work/${p.id}/`, accent: p.data.accent }))}
-    facts={[
-      { label: 'Projects', value: String(work.length) },
-      { label: 'Disciplines', value: String(FILTERS.length) },
-      { label: site.locationShort, clock: true },
-    ]}
-    tint={tintFor('/work/')}
-  />
+  <LinesHead title={`${work.length} projects`} label="Work" size="short">
+    <p class="lh__lead wk__lead">{site.allWorkIntro}</p>
+    <span class="mono">Scroll ↓</span>
+  </LinesHead>
 
   <section class="wk wrap">
+    <h2 class="sr-only">Projects</h2>
     <div class="wk__bar">
-      <div class="wk__tools" data-reveal data-delay="0.6">
-        <div class="wk__filters" role="group" aria-label="Filter projects">
-          <button class="bracket" type="button" data-filter="all" aria-pressed="true">All<sup>{work.length}</sup></button>
-          {
-            FILTERS.map((f) => (
-              <button class="bracket" type="button" data-filter={f} aria-pressed="false" style={`--accent-text: ${tintOf(f)}`}>
-                {f}
-                <sup>{count(f)}</sup>
-              </button>
-            ))
-          }
-        </div>
-        <div class="wk__views" role="group" aria-label="Layout">
-          <button class="bracket" type="button" data-view="grid" aria-pressed="true">Grid</button>
-          <button class="bracket" type="button" data-view="list" aria-pressed="false">List</button>
-        </div>
+      <div class="wk__filters" role="group" aria-label="Filter projects">
+        {[{ key: 'all', label: 'All', n: work.length }, ...FILTERS.map((f) => ({ key: f, label: f, n: count(f) }))].map(({ key, label, n }) => (
+          <button class="wk__word" type="button" data-filter={key} data-title={key === 'all' ? `${n} projects` : `${n} ${label}`} aria-pressed={key === 'all' ? 'true' : 'false'}>
+            <span>{label}</span>
+            <span class="wk__n mono">{n}</span>
+          </button>
+        ))}
+      </div>
+      <div class="wk__views" role="group" aria-label="Layout">
+        <button class="wk__view mono" type="button" data-view="grid" aria-pressed="true">Grid</button>
+        <button class="wk__view mono" type="button" data-view="list" aria-pressed="false">List</button>
       </div>
     </div>
 
-    <ul class="wk__list" data-list data-view="grid">
+    <ul class="wk__list" data-list data-view="grid" data-stretch="off">
       {
-        work.map((p, i) => (
-          <li class="wk__item" data-item data-tags={p.data.tags.join('|')}>
-            <ProjectCard entry={p} eager={i < 4} delay={waits[i]} sizes="(min-width: 1200px) 24vw, (min-width: 900px) 31vw, (min-width: 640px) 48vw, 100vw" />
-          </li>
-        ))
+        work.map((p, i) => {
+          const ar = shape(p.data.cover);
+          return (
+            <li class="wk__item" data-item data-ar={ar.toFixed(3)} data-tags={p.data.tags.join('|')} style={`--ar:${ar.toFixed(3)}`}>
+              <a class="wk__card" href={`/work/${p.id}/`} data-project-link data-cursor="View">
+                <span class="wk__frame" data-stretch-frame data-ripple>
+                  <Image src={p.data.cover} alt="" widths={[480, 800, 1200, 1600, 2000]} sizes="(min-width: 1000px) 42vw, (min-width: 640px) 50vw, 100vw" quality={80} loading={i < 2 ? 'eager' : 'lazy'} />
+                </span>
+                <span class="wk__cap" data-stretch-cap>
+                  <span class="wk__num mono">{pad(p.data.number)}</span>
+                  <span class="wk__name">{p.data.title}</span>
+                  <span class="wk__cat mono" data-stretch-end>{p.data.category}</span>
+                </span>
+              </a>
+            </li>
+          );
+        })
       }
     </ul>
-    <div class="wk__peek" data-peek aria-hidden="true">
-      <div class="wk__peek-tilt" data-peek-tilt>
-        <div class="wk__peek-card frame"><img alt="" /><img alt="" /></div>
-      </div>
-    </div>
   </section>
 
-  <ContactCta />
+  <LinesContact />
 </Base>
 
 <script>
-  import { gsap, ScrollTrigger, reduced, finePointer, finishReveals, UNSNAP } from '../../scripts/motion';
+  import { gsap, ScrollTrigger, reduced } from '../../scripts/motion';
+  import { retitle } from '../../scripts/lines';
+  import { stretch, whenStarted } from '../../scripts/stretch';
+  import { stretchList } from '../../scripts/stretch-list';
+  import { rows } from '../../lib/rows';
 
   const list = document.querySelector<HTMLElement>('[data-list]');
   if (list) {
     const items = [...list.querySelectorAll<HTMLElement>('[data-item]')];
     const filterBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-filter]')];
-    const viewBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-view]')].filter((b) => b.tagName === 'BUTTON');
+    const viewBtns = [...document.querySelectorAll<HTMLButtonElement>('button[data-view]')];
     const shown = () => items.filter((i) => !i.hidden);
 
-    // Changing what the list shows: the current cards fade out, the list eases to its new height,
-    // and the new set rises in one after another (their image reveals finished, so nothing pops).
+    /* ---------- the grid ---------- */
+    // the covers fill their rows exactly, at one height per row, a big row and a small one in turn
+    const heights = () => (innerWidth < 640 ? [0.72, 0.4] : innerWidth < 1000 ? [0.5, 0.36] : [0.36, 0.235]);
+    let set = 0; // (which of these it was last worked out for)
+    const justify = () => {
+      const on = shown();
+      const want = heights();
+      for (const { from, to, full } of rows(on.map((i) => Number(i.dataset.ar)), want)) {
+        on.slice(from, to).forEach((el) => el.style.setProperty('--w', `calc((100% - ${to - from - 1} * var(--wk-gap)) * ${(Number(el.dataset.ar) / full).toFixed(5)} - 0.02px)`));
+      }
+      set = want[0];
+    };
+    justify();
+    addEventListener('resize', () => heights()[0] !== set && justify());
+
+    /* ---------- they stretch ---------- */
+    const covers = stretch(list, { hit: '.wk__frame, .wk__cap' });
+    const names = stretchList(list);
+    const isList = () => list.dataset.view === 'list';
+    let started = false;
+    /** The way it is now (`folded`: the covers unfold as they are seen). */
+    const begin = () => {
+      if (isList()) covers.stop();
+      else names.stop();
+      if (isList()) names.start();
+      else covers.start(true);
+    };
+    whenStarted(() => {
+      started = true;
+      begin();
+    });
+
+    /* ---------- changing what is shown ---------- */
+    // the covers fold up (the names fade), the list takes its new height, and the new ones unfold
     let run = 0;
     const swap = async (change: () => void) => {
       if (reduced) {
         change();
-        finishReveals(list);
         ScrollTrigger.refresh();
         return;
       }
       const mine = ++run;
       const before = shown();
       gsap.killTweensOf([list, ...items]);
-      await gsap.to(before, { opacity: 0, y: 12, duration: 0.26, ease: 'power2.in', stagger: Math.min(0.018, 0.16 / before.length) }).then();
+      if (isList()) await gsap.to(before, { opacity: 0, duration: 0.24, ease: 'power2.in', stagger: Math.min(0.018, 0.16 / before.length) }).then();
+      else {
+        covers.fold();
+        await new Promise((done) => setTimeout(done, 360));
+      }
       if (mine !== run) return;
       const from = list.offsetHeight;
+      covers.stop();
+      names.stop();
       change();
-      finishReveals(list);
+      gsap.set(items, { clearProps: 'opacity' });
+      begin();
       const to = list.offsetHeight;
-      const after = shown();
-      gsap.set(items, { clearProps: 'opacity,transform' });
       gsap.fromTo(list, { height: from }, { height: to, duration: 0.6, ease: 'expo.inOut', clearProps: 'height', onComplete: () => ScrollTrigger.refresh() });
-      gsap.fromTo(after, { opacity: 0, y: 34, ...UNSNAP.from }, { opacity: 1, y: 0, ...UNSNAP.to, duration: 0.8, ease: 'expo.out', delay: 0.08, stagger: Math.min(0.06, 0.7 / after.length), clearProps: 'opacity,transform' });
+      const after = shown();
+      if (isList()) gsap.fromTo(after, { opacity: 0 }, { opacity: 1, duration: 0.6, ease: 'power2.out', delay: 0.05, stagger: Math.min(0.05, 0.6 / after.length), clearProps: 'opacity' });
     };
 
     const setFilter = (filter: string) => {
       items.forEach((item) => {
         item.hidden = !(filter === 'all' || (item.dataset.tags || '').split('|').includes(filter));
       });
+      justify();
     };
-    const applyFilter = (filter: string, animate: boolean) => {
-      filterBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === filter)));
-      if (animate) swap(() => setFilter(filter));
-      else {
+    const applyFilter = (filter: string, by?: HTMLElement) => {
+      const btn = filterBtns.find((b) => b.dataset.filter === filter)!;
+      if (by && btn.getAttribute('aria-pressed') === 'true') return;
+      filterBtns.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      if (by) {
+        const r = by.getBoundingClientRect();
+        retitle(btn.dataset.title!, r.left + r.width / 2, r.top + r.height / 2 + scrollY);
+        swap(() => setFilter(filter));
+      } else {
+        retitle(btn.dataset.title!);
         setFilter(filter);
         ScrollTrigger.refresh();
       }
@@ -129,299 +169,287 @@ for (let row = 0; row < work.length; row += 4) {
       history.replaceState(null, '', url);
     };
 
+    const setView = (view: string) => {
+      list.dataset.view = view;
+      // (over the names of the list, the cursor's label would be in the way)
+      list.querySelectorAll<HTMLElement>('.wk__card').forEach((a) => (view === 'list' ? a.removeAttribute('data-cursor') : (a.dataset.cursor = 'View')));
+      viewBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+    };
     const applyView = (view: string) => {
       if (list.dataset.view === view) return;
-      viewBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
       try {
         sessionStorage.setItem('work:view', view);
       } catch {}
-      swap(() => (list.dataset.view = view));
+      if (started) swap(() => setView(view));
+      else setView(view);
     };
 
-    filterBtns.forEach((b) => b.addEventListener('click', () => applyFilter(b.dataset.filter || 'all', true)));
+    filterBtns.forEach((b) => b.addEventListener('click', () => applyFilter(b.dataset.filter || 'all', b)));
     viewBtns.forEach((b) => b.addEventListener('click', () => applyView(b.dataset.view || 'grid')));
 
-    // restore state from the address bar / last visit
+    // as the address says / as it was left
     const wanted = new URL(location.href).searchParams.get('filter');
-    if (wanted && filterBtns.some((b) => b.dataset.filter === wanted)) applyFilter(wanted, false);
+    if (wanted && filterBtns.some((b) => b.dataset.filter === wanted)) applyFilter(wanted);
     try {
-      if (sessionStorage.getItem('work:view') === 'list') {
-        list.dataset.view = 'list';
-        viewBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === 'list')));
-      }
+      if (sessionStorage.getItem('work:view') === 'list') setView('list');
     } catch {}
-
-    // List view: the hovered project's cover sits right beside the pointer, tilted, and leans with
-    // the pointer's movement. Moving to another row swaps the picture with a short zoom-and-fade.
-    const peek = document.querySelector<HTMLElement>('[data-peek]');
-    const tilt = peek?.querySelector<HTMLElement>('[data-peek-tilt]');
-    const layers = [...(peek?.querySelectorAll<HTMLImageElement>('img') ?? [])];
-    if (peek && tilt && layers.length === 2 && finePointer) {
-      const xTo = gsap.quickTo(peek, 'x', { duration: reduced ? 0 : 0.32, ease: 'power3' });
-      const yTo = gsap.quickTo(peek, 'y', { duration: reduced ? 0 : 0.32, ease: 'power3' });
-      const lean = gsap.quickTo(tilt, 'rotation', { duration: 0.7, ease: 'power3' });
-      let front = 0;
-      let current = '';
-      let last = { x: 0, y: 0 };
-      let left = false;
-      const base = () => (left ? -7 : 7);
-      const settle = gsap.delayedCall(0.12, () => lean(base())).pause();
-      gsap.set(tilt, { rotation: 7 });
-      list.addEventListener('pointermove', (e) => {
-        xTo(e.clientX);
-        yTo(e.clientY);
-        const card = peek.querySelector<HTMLElement>('.wk__peek-card');
-        const flip = e.clientX > innerWidth - (card?.offsetWidth ?? 280) - 110;
-        if (flip !== left) {
-          left = flip;
-          peek.classList.toggle('is-left', left);
-        }
-        if (!reduced) lean(gsap.utils.clamp(-16, 16, base() + (e.clientX - last.x) * 0.5));
-        last = { x: e.clientX, y: e.clientY };
-        settle.restart(true);
-      });
-      const show = (src: string, down: boolean) => {
-        if (!src || src === current) return;
-        current = src;
-        const next = layers[1 - front];
-        const prev = layers[front];
-        front = 1 - front;
-        next.src = src;
-        next.style.zIndex = '2';
-        prev.style.zIndex = '1';
-        if (reduced || !peek.classList.contains('is-on')) {
-          gsap.set(next, { opacity: 1, scale: 1, yPercent: 0 });
-          gsap.set(prev, { opacity: 0 });
-          return;
-        }
-        gsap.fromTo(next, { opacity: 0, scale: 1.18, yPercent: down ? 6 : -6 }, { opacity: 1, scale: 1, yPercent: 0, duration: 0.55, ease: 'expo.out' });
-        gsap.to(prev, { opacity: 0, scale: 0.94, duration: 0.45, ease: 'power2.out' });
-        lean(base() + (down ? 5 : -5));
-      };
-      let lastIndex = -1;
-      items.forEach((item, index) => {
-        item.addEventListener('pointerenter', (e) => {
-          if (list.dataset.view !== 'list') return;
-          const img = item.querySelector<HTMLImageElement>('img');
-          if (!peek.classList.contains('is-on')) {
-            gsap.set(peek, { x: e.clientX, y: e.clientY });
-            last = { x: e.clientX, y: e.clientY };
-          }
-          show(img ? img.currentSrc || img.src : '', index > lastIndex);
-          lastIndex = index;
-          peek.classList.add('is-on');
-        });
-      });
-      list.addEventListener('pointerleave', () => {
-        peek.classList.remove('is-on');
-        lastIndex = -1;
-      });
-    }
   }
 </script>
 
 <style>
+  .wk__lead.lh__lead {
+    max-width: 40ch;
+    font-size: clamp(1.05rem, 0.85rem + 0.6vw, 1.6rem);
+  }
   .wk {
+    --wk-gap: clamp(0.75rem, 1.6vw, 1.75rem);
     display: grid;
-    gap: clamp(2rem, 4vw, 4rem);
-    padding-top: clamp(2rem, 4vw, 4rem);
+    gap: clamp(2rem, 4.5vw, 4.5rem);
+    padding-top: clamp(2.5rem, 5vw, 5.5rem);
+    /* (a cover's box is moved along as it stretches, also past the side of the screen: a phone would
+       zoom the whole page out to get it all in) */
+    overflow-x: clip;
   }
+
+  /* ---------- filters ---------- */
   .wk__bar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: clamp(1.5rem, 3vw, 2.75rem);
-  }
-  .wk__tools {
     display: flex;
     flex-wrap: wrap;
+    align-items: flex-end;
     justify-content: space-between;
-    align-items: center;
-    gap: 1rem 2rem;
-    padding-block: 1.1rem;
-    border-block: 1px solid var(--line);
+    gap: 1.25rem 2rem;
   }
-  .wk__filters,
-  .wk__views {
+  .wk__filters {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem clamp(0.9rem, 1.8vw, 1.9rem);
+    gap: 0.55rem clamp(1rem, 2vw, 2.25rem);
   }
-  .wk__tools :global(.bracket) {
-    color: var(--fg-2);
-    padding-block: 0.35rem;
-    transition: color 0.3s;
+  .wk__word {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 0.3em;
+    padding-block: 0.15em;
+    color: #6b6863;
+    font-size: clamp(1.45rem, 1.05rem + 1.35vw, 2.75rem);
+    font-weight: 900;
+    font-stretch: 75%;
+    line-height: 0.9;
+    letter-spacing: -0.01em;
+    text-transform: uppercase;
+    transition: color 0.35s var(--ease-out);
   }
-  .wk__tools :global(.bracket:hover),
-  .wk__tools :global(.bracket[aria-pressed='true']) {
+  .wk__n {
+    font-size: 0.625rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  .wk__word[aria-pressed='true'] {
     color: var(--fg);
   }
-  .wk__tools :global(.bracket:not([aria-pressed='true']):not(:hover))::before,
-  .wk__tools :global(.bracket:not([aria-pressed='true']):not(:hover))::after {
-    opacity: 0;
+  .wk__views {
+    display: flex;
+    gap: 1.1rem;
   }
-  .wk__tools sup {
-    margin-left: -0.25em;
-    font-size: 0.82em;
-    color: var(--fg-3);
-    vertical-align: 0.5em;
-    line-height: 0;
+  .wk__view {
+    padding-block: 0.4rem;
+    color: #6b6863;
+    transition: color 0.35s var(--ease-out);
+  }
+  .wk__view[aria-pressed='true'] {
+    color: var(--fg);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .wk__word:hover,
+    .wk__view:hover {
+      color: var(--fg);
+    }
+    .wk__word:hover span:first-child {
+      animation: plates 0.7s var(--ease-out);
+    }
   }
 
-  /* ----- grid view ----- */
+  /* ---------- as a grid ---------- */
+  .wk__list {
+    position: relative;
+  }
   .wk__list[data-view='grid'] {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: clamp(1.75rem, 3vw, 3.25rem) var(--gap);
+    display: flex;
+    flex-wrap: wrap;
+    gap: clamp(2rem, 3.6vw, 4rem) var(--wk-gap);
   }
-  /* a gentle stagger so the grid does not read as a spreadsheet: columns 2 and 4 sit lower */
-  .wk__list[data-view='grid'] .wk__item:is(:nth-child(4n + 2 of :not([hidden])), :nth-child(4n + 4 of :not([hidden]))) {
-    margin-top: clamp(0rem, 3vw, 3.5rem);
+  /* (the script works out how wide each one is; without it, they fill their rows as they come) */
+  .wk__list[data-view='grid'] .wk__item {
+    flex: 0 0 var(--w, calc(var(--ar) * 24vw));
+    min-width: 0;
   }
-  /* four across the cards are narrow: number and name only, a little smaller */
-  .wk__list[data-view='grid'] :global(.card__tools) {
-    display: none;
+  html:not(.js) .wk__list[data-view='grid'] .wk__item {
+    flex-grow: 1;
   }
-  .wk__list[data-view='grid'] :global(.card__meta) {
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 0.6rem;
-  }
-  .wk__list[data-view='grid'] :global(.card__title) {
-    font-size: clamp(1.1rem, 0.9rem + 0.5vw, 1.5rem);
-  }
-
-  /* ----- list view: same cards, shown as rows ----- */
-  .wk__list[data-view='list'] {
-    display: grid;
-    border-top: 1px solid var(--line);
-  }
-  .wk__list[data-view='list'] .wk__item {
-    border-bottom: 1px solid var(--line);
-  }
-  .wk__list[data-view='list'] :global(.card) {
+  .wk__card {
     display: block;
-    padding-block: clamp(0.9rem, 1.6vw, 1.5rem);
-    transition: padding-left 0.6s var(--ease-out);
+    outline-offset: 6px;
   }
-  .wk__list[data-view='list'] :global(.card:hover) {
-    padding-left: clamp(0.5rem, 1.4vw, 1.5rem);
-  }
-  .wk__list[data-view='list'] :global(.card__frame) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .wk__list[data-view='list'] :global(.card__meta) {
-    grid-template-columns: 3.5ch minmax(0, 1fr) minmax(0, 14rem) minmax(0, 15rem);
-    gap: clamp(0.9rem, 2vw, 2.25rem);
-  }
-  .wk__list[data-view='list'] :global(.card__cat) {
+  .wk__frame {
+    position: relative;
+    isolation: isolate;
     display: block;
+    aspect-ratio: var(--ar);
+    overflow: clip;
+    border-radius: var(--radius);
+    background: var(--surface);
   }
-  .wk__list[data-view='list'] :global(.card__tools) {
-    text-align: right;
-  }
-  @media (max-width: 900px) {
-    .wk__list[data-view='list'] :global(.card__meta) {
-      grid-template-columns: 3.5ch minmax(0, 1fr) auto;
-    }
-    .wk__list[data-view='list'] :global(.card__tools) {
-      display: none;
-    }
-  }
-  @media (max-width: 560px) {
-    .wk__list[data-view='list'] :global(.card__meta) {
-      grid-template-columns: 3.5ch minmax(0, 1fr);
-    }
-    .wk__list[data-view='list'] :global(.card__cat) {
-      display: none;
-    }
-  }
-  .wk__list[data-view='list'] :global(.card__title) {
-    font-size: clamp(1.6rem, 1rem + 2.8vw, 3.75rem);
-    font-weight: 650;
-    letter-spacing: -0.04em;
-    line-height: 1.02;
-  }
-
-  /* list view: the hovered project's cover, beside the pointer (the script moves .wk__peek to the
-     pointer and leans .wk__peek-tilt; the card sits just clear of the cursor's label disc) */
-  .wk__peek {
-    position: fixed;
-    top: 0;
-    left: 0;
-    z-index: 70;
-    width: 0;
-    height: 0;
-    pointer-events: none;
-  }
-  .wk__peek-tilt {
-    position: absolute;
-    top: 0;
-    left: 0;
-  }
-  .wk__peek-card {
-    position: absolute;
-    top: 0;
-    left: 3.4rem;
-    width: clamp(12rem, 17vw, 18rem);
-    aspect-ratio: 4 / 5;
-    translate: 0 -50%;
-    box-shadow: 0 30px 70px rgb(0 0 0 / 0.5);
-    opacity: 0;
-    scale: 0.82;
-    transform-origin: 0% 50%;
-    transition:
-      opacity 0.3s,
-      scale 0.55s var(--ease-out);
-  }
-  .wk__peek.is-left .wk__peek-card {
-    left: auto;
-    right: 3.4rem;
-    transform-origin: 100% 50%;
-  }
-  .wk__peek.is-on .wk__peek-card {
-    opacity: 1;
-    scale: 1;
-  }
-  .wk__peek-card img {
-    position: absolute;
-    inset: 0;
+  .wk__frame :global(img) {
     width: 100%;
     height: 100%;
     object-fit: cover;
+  }
+  .wk__cap {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 0.75em;
+    padding-top: clamp(0.8rem, 1.1vw, 1.15rem);
+  }
+  .wk__num,
+  .wk__cat {
+    color: var(--fg-3);
+    white-space: nowrap;
+  }
+  .wk__name {
+    overflow: clip;
+    overflow-clip-margin: 8px;
+    font-size: clamp(1.2rem, 1rem + 0.7vw, 1.85rem);
+    font-weight: 850;
+    font-stretch: 75%;
+    line-height: 0.95;
+    letter-spacing: 0.005em;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .wk__list[data-view='grid'] .wk__item {
+    container-type: inline-size;
+  }
+  /* (there is less room for it) */
+  .wk__frame:global(.is-back) + .wk__cap .wk__cat {
     opacity: 0;
   }
-
-  @media (max-width: 1200px) {
-    .wk__list[data-view='grid'] {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-    .wk__list[data-view='grid'] .wk__item:is(:nth-child(4n + 2 of :not([hidden])), :nth-child(4n + 4 of :not([hidden]))) {
-      margin-top: 0;
-    }
-    .wk__list[data-view='grid'] .wk__item:nth-child(3n + 2 of :not([hidden])) {
-      margin-top: clamp(0rem, 3.5vw, 4rem);
+  .wk__cat {
+    transition: opacity 0.25s var(--ease-out);
+  }
+  /* (while they stretch, what the pointer is on is what is seen, not the box it was laid out in) */
+  .wk__list[data-view='grid']:global(.is-stretch) .wk__card {
+    pointer-events: none;
+  }
+  .wk__list[data-view='grid']:global(.is-stretch) :is(.wk__frame, .wk__cap) {
+    pointer-events: auto;
+  }
+  @container (max-width: 20rem) {
+    .wk__cat {
+      display: none;
     }
   }
-  @media (max-width: 900px) {
-    .wk__list[data-view='grid'] {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+  @container (max-width: 13rem) {
+    .wk__num {
+      display: none;
     }
-    .wk__list[data-view='grid'] .wk__item:nth-child(3n + 2 of :not([hidden])) {
-      margin-top: 0;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .wk__card:hover .wk__name {
+      animation: plates 0.8s var(--ease-out);
     }
-    .wk__list[data-view='grid'] .wk__item:nth-child(2n of :not([hidden])) {
-      margin-top: clamp(0rem, 5vw, 3.5rem);
+    .wk__card:hover :is(.wk__num, .wk__cat) {
+      color: var(--fg);
+    }
+  }
+
+  /* ---------- as a list ---------- */
+  .wk__list[data-view='list'] .wk__item {
+    border-top: 1px solid var(--line-2);
+  }
+  .wk__list[data-view='list'] .wk__item:last-of-type {
+    border-bottom: 1px solid var(--line-2);
+  }
+  /* (with the script its hairlines are drawn as strings) */
+  .wk__list:global(.is-slit) .wk__item {
+    border-color: transparent;
+  }
+  .wk__list[data-view='list'] .wk__item {
+    position: relative;
+  }
+  /* the cover, behind the name */
+  .wk__list[data-view='list'] .wk__frame {
+    position: absolute;
+    inset: 0;
+    aspect-ratio: auto;
+    overflow: visible;
+    border-radius: 0;
+    visibility: hidden;
+    contain: layout;
+  }
+  .wk__list[data-view='list']:not(:global(.is-slit)) .wk__frame {
+    overflow: clip;
+  }
+  .wk__list[data-view='list'] .wk__frame :global(img) {
+    max-width: none;
+  }
+  .wk__list[data-view='list'] .wk__frame::after {
+    content: '';
+    position: absolute;
+    inset: -1.5rem 0;
+    z-index: 2;
+    background: linear-gradient(to right, rgb(9 9 10 / 0.62), rgb(9 9 10 / 0.34) 55%, rgb(9 9 10 / 0.58));
+  }
+  .wk__list[data-view='list'] .wk__cap {
+    position: relative;
+    grid-template-columns: 4ch minmax(0, 1fr) auto;
+    gap: clamp(0.75rem, 2vw, 2rem);
+    align-items: center;
+    padding-block: clamp(0.95rem, 1.75vw, 2rem);
+  }
+  .wk__list[data-view='list'] .wk__name {
+    font-size: clamp(2rem, 0.8rem + 4.4vw, 6.25rem);
+    font-weight: 900;
+    line-height: 0.86;
+    letter-spacing: -0.02em;
+    transition: transform 0.6s var(--ease-out);
+  }
+  .wk__list[data-view='list'] .wk__card {
+    transition: color 0.35s var(--ease-out);
+  }
+  /* the open one */
+  .wk__list:global(.is-slit) .wk__cap :is(.wk__num, .wk__cat, .wk__name) {
+    transition:
+      transform 0.6s var(--ease-out),
+      color 0.35s var(--ease-out);
+  }
+  .wk__list:global(.is-slit) .wk__item:global(.is-open) .wk__cap {
+    --in: clamp(0.75rem, 1.6vw, 1.75rem);
+  }
+  .wk__list:global(.is-slit) .wk__item:global(.is-open) :is(.wk__num, .wk__cat) {
+    color: var(--fg);
+  }
+  .wk__list:global(.is-slit) .wk__item:global(.is-open) :is(.wk__num, .wk__name) {
+    transform: translateX(var(--in));
+  }
+  .wk__list:global(.is-slit) .wk__item:global(.is-open) .wk__cat {
+    transform: translateX(calc(-1 * var(--in)));
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .wk__list[data-view='list']:has(.wk__card:hover) .wk__card:not(:hover),
+    .wk__list[data-view='list']:has(.wk__card:hover) .wk__card:not(:hover) :is(.wk__num, .wk__cat) {
+      color: #2b2b2d;
+    }
+    .wk__list[data-view='list']:not(:global(.is-slit)) .wk__card:hover .wk__frame {
+      visibility: visible;
     }
   }
   @media (max-width: 640px) {
     .wk__list[data-view='grid'] {
-      grid-template-columns: minmax(0, 1fr);
+      gap: 1.9rem var(--wk-gap);
     }
-    .wk__list[data-view='grid'] .wk__item:nth-child(2n of :not([hidden])) {
-      margin-top: 0;
+    .wk__list[data-view='list'] .wk__cat {
+      display: none;
     }
   }
 </style>

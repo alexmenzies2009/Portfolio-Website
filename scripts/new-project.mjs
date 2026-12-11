@@ -27,8 +27,7 @@ category: "Branding"
 tags: ["Branding"]
 tools: ["Illustrator", "Photoshop"]
 # order: 1            position in the list; leave out to put this project first
-# featured: true      show under "Selected work" on the home page
-# accent: "#19d3e0"   the colour the site borrows for this project
+# accent: "#19d3e0"   the project's colour
 # link:
 #   label: "Live site"
 #   url: "https://example.com"

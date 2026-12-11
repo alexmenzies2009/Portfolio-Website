@@ -1,5 +1,5 @@
 // Interface behaviour that is not scroll animation: cursor label, the accent colour the page
-// borrows from the work, the menu, clocks, rotating words, the image viewer.
+// borrows from the work, clocks, rotating words, the image viewer.
 import { ScrambleTextPlugin } from 'gsap/ScrambleTextPlugin';
 import { gsap, lockScroll, reduced, finePointer, UNSNAP } from './motion';
 
@@ -8,27 +8,35 @@ gsap.registerPlugin(ScrambleTextPlugin);
 const html = document.documentElement;
 const closest = (e: Event, sel: string) => (e.target instanceof Element ? e.target.closest<HTMLElement>(sel) : null);
 
-/* ---------- cursor: a dot and a trailing ring; links open the ring, work turns it into a labelled
-   disc ("View", "Zoom", "Play" from data-cursor). The system cursor is hidden only while the
+/* ---------- cursor: a dot, and three rings that trail it, each a little slower than the last (so
+   they part on the move and come together at rest); links open the rings, work turns them into a
+   labelled disc ("View", "Zoom", "Play" from data-cursor). The system cursor is hidden only while the
    custom one is on screen, and comes back in text fields and embeds. ---------- */
 export function initCursor() {
   const el = document.querySelector<HTMLElement>('.cursor');
   if (!el || !finePointer) return;
-  const ring = el.querySelector<HTMLElement>('.cursor__ring')!;
   const dot = el.querySelector<HTMLElement>('.cursor__dot')!;
   const label = el.querySelector<HTMLElement>('.cursor__label');
-  const ringX = gsap.quickTo(ring, 'x', { duration: reduced ? 0 : 0.42, ease: 'power3' });
-  const ringY = gsap.quickTo(ring, 'y', { duration: reduced ? 0 : 0.42, ease: 'power3' });
+  const trailing = [...el.querySelectorAll<HTMLElement>('.cursor__ring, .cursor__tag')];
+  const follow = trailing.map((part, i) => {
+    const duration = reduced ? 0 : [0.28, 0.4, 0.52, 0.34][i];
+    return { x: gsap.quickTo(part, 'x', { duration, ease: 'power3' }), y: gsap.quickTo(part, 'y', { duration, ease: 'power3' }) };
+  });
+  const all = [...trailing, dot];
   let on = false;
   let last = { x: innerWidth / 2, y: innerHeight / 2 };
   try {
     const saved = JSON.parse(sessionStorage.getItem('cursor') || 'null');
     if (saved) last = saved;
   } catch {}
-  gsap.set([ring, dot], { x: last.x, y: last.y });
+  gsap.set(all, { x: last.x, y: last.y });
 
   const show = (x: number, y: number) => {
-    gsap.set([ring, dot], { x, y });
+    gsap.set(all, { x, y });
+    follow.forEach((f) => {
+      f.x(x, x);
+      f.y(y, y);
+    });
     el.classList.add('is-on');
     html.classList.add('has-cursor');
     on = true;
@@ -45,17 +53,19 @@ export function initCursor() {
       last = { x: e.clientX, y: e.clientY };
       if (!on) show(e.clientX, e.clientY);
       gsap.set(dot, { x: e.clientX, y: e.clientY });
-      ringX(e.clientX);
-      ringY(e.clientY);
+      follow.forEach((f) => {
+        f.x(e.clientX);
+        f.y(e.clientY);
+      });
     },
     { passive: true },
   );
 
   const stateOf = (t: Element | null): [string, HTMLElement | null] => {
     if (!t) return ['', null];
-    if (t.closest('input, textarea, select, [contenteditable="true"], iframe')) return ['text', null];
+    if (t.closest('input:not([type="checkbox"]), textarea, select, [contenteditable="true"], iframe')) return ['text', null];
     const work = t.closest<HTMLElement>('[data-cursor]');
-    if (work) return ['label', work];
+    if (work) return work.dataset.cursor ? ['label', work] : ['', null];
     const link = t.closest<HTMLElement>('a, button, [role="button"], label, summary');
     if (link) return ['link', link];
     return ['', null];
@@ -63,9 +73,6 @@ export function initCursor() {
   document.addEventListener('pointerover', (e) => {
     const [state, target] = stateOf(e.target instanceof Element ? e.target : null);
     if (state === 'label' && label && target) label.textContent = target.dataset.cursor || '';
-    const tint = state === 'link' && target ? getComputedStyle(target).getPropertyValue('--tint').trim() : '';
-    if (tint) el.style.setProperty('--cursor-tint', tint);
-    else el.style.removeProperty('--cursor-tint');
     el.dataset.state = state;
   });
   addEventListener('pointerdown', (e) => e.pointerType === 'mouse' && el.classList.add('is-down'));
@@ -251,72 +258,6 @@ export function initPulseColours() {
   }, 2400);
 }
 
-/* ---------- full-screen menu ---------- */
-export function initMenu() {
-  const menu = document.getElementById('menu');
-  const btn = document.querySelector<HTMLButtonElement>('[data-menu-toggle]');
-  if (!menu || !btn) return;
-  const label = btn.querySelector<HTMLElement>('[data-menu-label]');
-  const items = menu.querySelectorAll<HTMLElement>('[data-menu-item]');
-  const fades = menu.querySelectorAll<HTMLElement>('[data-menu-fade]');
-  const outside = [document.getElementById('main'), document.querySelector<HTMLElement>('.ftr')];
-  let open = false;
-
-  // Built the first time the menu opens, not at the start of every page: GSAP measures what it
-  // will move, and measuring the links while the menu is hidden (display: none) made it show and
-  // lay out each one in turn, which held up every page start.
-  let tl: gsap.core.Timeline | null = null;
-  const timeline = () =>
-    (tl ??= gsap
-      .timeline({ paused: true, defaults: { ease: 'expo.out' }, onReverseComplete: () => void (menu.hidden = true) })
-      .fromTo(menu, { clipPath: 'inset(0% 0% 100% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.85, ease: 'expo.inOut' })
-      .fromTo(items, { yPercent: 118, ...UNSNAP.from }, { yPercent: 0, ...UNSNAP.text, duration: 1, stagger: 0.065 }, 0.32)
-      .fromTo(fades, { autoAlpha: 0, y: 18, ...UNSNAP.from }, { autoAlpha: 1, y: 0, ...UNSNAP.to, duration: 0.8, stagger: 0.05 }, 0.55));
-
-  const set = (state: boolean, instant = false) => {
-    if (state === open) return;
-    open = state;
-    btn.setAttribute('aria-expanded', String(open));
-    btn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
-    html.classList.toggle('menu-open', open);
-    if (label) label.textContent = open ? 'Cl0s3' : 'Menu';
-    outside.forEach((n) => n && (n.inert = open));
-    lockScroll(open);
-    if (open) {
-      menu.hidden = false;
-      if (!reduced) timeline().timeScale(1).play(0);
-      menu.querySelector<HTMLElement>('a')?.focus({ preventScroll: true });
-    } else if (reduced || instant || !tl) {
-      tl?.pause(0);
-      menu.hidden = true;
-    } else {
-      tl.timeScale(1.8).reverse();
-    }
-  };
-  btn.addEventListener('click', () => set(!open));
-  addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && open) {
-      set(false);
-      btn.focus({ preventScroll: true });
-    }
-  });
-  // coming back with the browser's back button must not land on an open menu
-  addEventListener('pageshow', (e) => {
-    if (e.persisted) set(false, true);
-  });
-
-  // each link shows its own picture
-  const preview = menu.querySelector<HTMLElement>('[data-menu-preview]');
-  if (preview && finePointer) {
-    menu.querySelectorAll<HTMLElement>('[data-menu-link]').forEach((a) => {
-      const show = () => (preview.dataset.active = a.dataset.menuLink || '');
-      a.addEventListener('pointerenter', show);
-      a.addEventListener('focus', show);
-    });
-    menu.querySelector('ul')?.addEventListener('pointerleave', () => (preview.dataset.active = ''));
-  }
-}
-
 /* ---------- images fade in once loaded ---------- */
 export function initImages() {
   html.classList.add('img-fade');
@@ -336,18 +277,20 @@ export function initLightbox() {
   const dlg = document.createElement('dialog');
   dlg.className = 'lightbox';
   dlg.setAttribute('aria-label', 'Image viewer');
+  const arrow = (d: string) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"></path></svg>`;
+  // (beside the picture the cursor says "Close", on it nothing)
   dlg.innerHTML = `
-    <div class="lightbox__stage" data-lenis-prevent><img alt="" /></div>
-    <div class="lightbox__bar">
-      <button type="button" class="bracket" data-prev>Prev</button>
-      <span class="mono" data-count></span>
-      <button type="button" class="bracket" data-next>Next</button>
-      <button type="button" class="bracket lightbox__close" data-close>Close</button>
+    <div class="lightbox__stage" data-cursor="Close" data-lenis-prevent><img alt="" data-cursor="" /></div>
+    <div class="lightbox__bar mono">
+      <button type="button" class="step" data-prev aria-label="Previous image">${arrow('M13 8H3.5M7.5 4 3.5 8l4 4')}</button>
+      <span class="lightbox__at"></span>
+      <button type="button" class="step" data-next aria-label="Next image">${arrow('M3 8h9.5M8.5 4l4 4-4 4')}</button>
+      <button type="button" class="lightbox__close" data-close>Close</button>
     </div>`;
   document.body.appendChild(dlg);
   const img = dlg.querySelector('img')!;
   const stage = dlg.querySelector<HTMLElement>('.lightbox__stage')!;
-  const count = dlg.querySelector<HTMLElement>('[data-count]')!;
+  const count = dlg.querySelector<HTMLElement>('.lightbox__at')!;
   const pad = (n: number) => String(n).padStart(2, '0');
   let index = 0;
   const show = (i: number) => {

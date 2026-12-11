@@ -1,147 +1,130 @@
 ---
+// Contact: "Let's talk", drawn in rings; a form whose fields lie between the same hairlines as every
+// other list here (src/scripts/strings.ts); and where else Alex is to be found. Once a message has been
+// sent, a wave runs through the title and leaves "Thank you" behind it.
 import Base from '../layouts/Base.astro';
-import PageHead from '../components/PageHead.astro';
+import LinesHead from '../components/LinesHead.astro';
 import Arrow from '../components/Arrow.astro';
-import { site, socials, socialIcon, contactForm, tintFor } from '../data/site';
-import { palette } from '../lib/palette';
+import { site, socials, socialIcon, contactForm } from '../data/site';
 
 const netlify = contactForm.provider === 'netlify';
-// the choices in the form; each service lights up in its colour from the project palette
-const services = [
-  { label: 'Branding', tint: palette.cyan },
-  { label: 'Web design', tint: palette.red },
-  { label: 'UI/UX', tint: palette.violet },
-  { label: 'Illustration', tint: palette.yellow },
-  { label: 'Print', tint: palette.pink },
-  { label: 'Motion', tint: palette.orange },
-  { label: 'Something else', tint: palette.green },
-];
-
+// without JavaScript the form is sent the plain way, and FormSubmit leads back to this page
+const plain = contactForm.provider === 'endpoint' && contactForm.endpoint.includes('formsubmit.co/ajax/');
+// the choices in the form
+const services = ['Branding', 'Web design', 'UI/UX', 'Illustration', 'Print', 'Motion', 'Something else'];
 ---
 
 <Base title="Contact" description={site.contactIntro}>
-  <PageHead
-    title={['Let’s', 'talk']}
-    slides={socials.map((s) => ({ label: s.label, icon: socialIcon(s.icon), bg: s.brand, color: '#fff', href: s.href, external: true, accent: s.brand }))}
-    tint={tintFor('/contact/')}
-  />
+  <LinesHead title="Let’s talk" size="short">
+    <p class="lh__lead" data-lead>{site.contactIntro}</p>
+    <span class="mono lh__mid">{site.locationShort} — <span data-clock="short">--:--</span></span>
+    {site.available && <span class="mono free"><span class="pulse pulse--cycle"></span>Available for work</span>}
+  </LinesHead>
 
-  <section class="ct wrap grid">
-    <div class="ct__side">
-      <p class="ct__intro lead balance" data-split data-delay="0.5">{site.contactIntro}</p>
-      <dl class="ct__facts" data-reveal data-delay="0.65">
-        <div>
-          <dt class="mono">Local time</dt>
-          <dd class="ct__time">
-            <span data-clock data-zone={site.timezone}>--:--:--</span>
-            <span class="mono dim" data-clock-zone></span>
-          </dd>
-        </div>
-        <div>
-          <dt class="mono">Based in</dt>
-          <dd>{site.location}</dd>
-        </div>
-        {
-          site.available && (
-            <div>
-              <dt class="mono">Status</dt>
-              <dd class="ct__status-row">
-                <span class="pulse pulse--cycle" aria-hidden="true" />
-                Available for work
-              </dd>
-            </div>
-          )
-        }
-        <div>
-          <dt class="mono">Elsewhere</dt>
-          <dd>
-            <ul class="ct__socials">
-              {
-                socials.map((s) => (
-                  <li>
-                    <a class="ulink" href={s.href} target="_blank" rel="noopener" style={`--tint: ${s.brand}`}>
-                      {s.label}
-                    </a>
-                  </li>
-                ))
-              }
-            </ul>
-          </dd>
-        </div>
-      </dl>
-    </div>
-
-    <form
-      class="ct__form"
-      name="contact"
-      method="POST"
-      action="/contact/"
-      data-form
-      data-provider={contactForm.provider}
-      data-endpoint={contactForm.endpoint || undefined}
-      data-netlify={netlify ? 'true' : undefined}
-      netlify-honeypot={netlify ? 'bot-field' : undefined}
-      data-reveal
-      data-delay="0.55"
-    >
-      <input type="hidden" name="form-name" value="contact" />
-      <input type="hidden" name="_subject" value="New message from your portfolio" />
-      <input type="hidden" name="_template" value="table" />
-      <p class="mono dim">Inquiry form</p>
-      <label class="field">
-        <span class="field__label mono">01 — Name</span>
-        <input class="field__input" type="text" name="name" autocomplete="name" required />
+  <form
+    class="cf wrap"
+    name="contact"
+    method="POST"
+    action={plain ? contactForm.endpoint.replace('/ajax/', '/') : '/contact/'}
+    data-form
+    data-provider={contactForm.provider}
+    data-endpoint={contactForm.endpoint || undefined}
+    data-netlify={netlify ? 'true' : undefined}
+    netlify-honeypot={netlify ? 'bot-field' : undefined}
+  >
+    <input type="hidden" name="form-name" value="contact" />
+    <input type="hidden" name="_subject" value="New message from your portfolio" />
+    <input type="hidden" name="_template" value="table" />
+    {plain && <input type="hidden" name="_next" value={contactForm.page} />}
+    <div class="cf__rows" data-strings>
+      <label class="cf__row">
+        <span class="cf__label cond">Your name</span>
+        <input class="cf__input" type="text" name="name" autocomplete="name" placeholder="Jane Doe" required />
       </label>
-      <label class="field">
-        <span class="field__label mono">02 — Email</span>
-        <input class="field__input" type="email" name="email" autocomplete="email" required />
+      <label class="cf__row">
+        <span class="cf__label cond">Your email</span>
+        <input class="cf__input" type="email" name="email" autocomplete="email" placeholder="jane@doe.com" required />
       </label>
-      <fieldset class="field choices">
-        <legend class="field__label mono">03 — What can I help with?</legend>
-        <div class="choices__list">
+      <div class="cf__row" role="group" aria-labelledby="cf-what">
+        <span class="cf__label cond" id="cf-what">What can I help with?</span>
+        <div class="cf__choices">
           {
             services.map((s) => (
-              <label class="choice" style={`--tint: ${s.tint}`}>
-                <input type="checkbox" name="services" value={s.label} />
-                <span>{s.label}</span>
+              <label class="cf__choice cond">
+                <input type="checkbox" name="services" value={s} />
+                <span>{s}</span>
               </label>
             ))
           }
         </div>
-      </fieldset>
-      <label class="field">
-        <span class="field__label mono">04 — Tell me about the project</span>
-        <textarea class="field__input" name="message" rows="4" required></textarea>
-      </label>
-      <p class="ct__trap" aria-hidden="true">
-        <label>Leave this empty <input name="bot-field" tabindex="-1" autocomplete="off" /></label>
-      </p>
-      <div class="ct__send">
-        <button class="pill" type="submit" data-magnetic="0.22">
-          <span class="pill__label"><span>Send email</span><span aria-hidden="true">Send email</span></span>
-          <Arrow class="pill__arrow" />
-        </button>
-        <p class="ct__note mono" role="status" aria-live="polite" data-status></p>
       </div>
-    </form>
+      <label class="cf__row">
+        <span class="cf__label cond">Your project</span>
+        <textarea class="cf__input" name="message" rows="4" placeholder="Tell me about it" required></textarea>
+      </label>
+      <div class="cf__row cf__row--end">
+        <span class="cf__label cond" aria-hidden="true">Ready?</span>
+        <div class="cf__end">
+          <button class="pill cf__send" type="submit" data-magnetic="0.2">
+            <span class="pill__label"><span data-send>Send it</span><span data-send aria-hidden="true">Send it</span></span>
+            <Arrow class="pill__arrow" />
+          </button>
+          <p class="cf__note" role="status" aria-live="polite" data-status></p>
+        </div>
+      </div>
+    </div>
+    <p class="cf__trap" aria-hidden="true">
+      <label>Leave this empty <input name={netlify ? 'bot-field' : '_honey'} tabindex="-1" autocomplete="off" data-trap /></label>
+    </p>
+  </form>
+
+  <section class="el wrap">
+    <h2 class="sr-only">Elsewhere</h2>
+    <ul class="el__list" data-strings>
+      {
+        socials.map((s) => (
+          <li class="el__item">
+            <a class="el__link" href={s.href} target="_blank" rel="noopener">
+              <span class="el__name cond" data-split="chars">{s.label}</span>
+              <span class="el__icon" aria-hidden="true" set:html={socialIcon(s.icon)} />
+            </a>
+          </li>
+        ))
+      }
+    </ul>
   </section>
 </Base>
 
 <script>
+  import { lenis, reduced } from '../scripts/motion';
+  import { retitle } from '../scripts/lines';
+
   const form = document.querySelector<HTMLFormElement>('[data-form]');
   if (form) {
     const status = form.querySelector<HTMLElement>('[data-status]')!;
     const button = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const labels = form.querySelectorAll<HTMLElement>('[data-send]');
+    const trap = form.querySelector<HTMLInputElement>('[data-trap]')!;
+    const lead = document.querySelector<HTMLElement>('[data-lead]');
     const say = (state: string, text: string) => {
       form.dataset.state = state;
       status.textContent = text;
+      labels.forEach((label) => (label.textContent = state === 'sending' ? 'Sending' : state === 'sent' ? 'Sent' : 'Send it'));
+    };
+    /** up to the top of the page, where "Let's talk" turns into "Thank you" */
+    const thank = (text: string) => {
+      if (lead) lead.textContent = text;
+      if (lenis && !reduced) lenis.scrollTo(0, { duration: 1.2, onComplete: () => retitle('Thank you') });
+      else {
+        scrollTo(0, 0);
+        retitle('Thank you');
+      }
     };
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (trap.value) return; // filled in by a bot
       const data = new FormData(form);
-      if (data.get('bot-field')) return; // filled in by a bot
-      data.delete('bot-field');
-      data.delete('form-name');
+      for (const name of [trap.name, 'form-name', '_next']) data.delete(name);
       const picked = data.getAll('services');
       data.delete('services');
       if (picked.length) data.set('services', picked.join(', '));
@@ -158,7 +141,8 @@ const services = [
       try {
         const response =
           provider === 'endpoint'
-            ? await fetch(endpoint!, { method: 'POST', body: data, headers: { Accept: 'application/json' }, signal: abort.signal })
+            ? // (FormSubmit goes by the page a form is on, so it is told which: just the site would be sent)
+              await fetch(endpoint!, { method: 'POST', body: data, headers: { Accept: 'application/json' }, referrerPolicy: 'no-referrer-when-downgrade', signal: abort.signal })
             : await fetch('/', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -171,7 +155,9 @@ const services = [
           if (reply && String(reply.success) !== 'true') throw new Error(reply.message || 'not accepted');
         }
         form.reset();
-        say('sent', 'Thanks! Your message is on its way. I will get back to you soon.');
+        const thanks = 'Thanks! Your message is on its way. I will get back to you soon.';
+        say('sent', thanks);
+        thank(thanks);
       } catch {
         say('error', 'That did not go through. Please try again, or reach me through one of the links on this page.');
       } finally {
@@ -183,209 +169,218 @@ const services = [
 </script>
 
 <style>
-  .ct {
-    row-gap: clamp(2.5rem, 6vw, 5rem);
-    align-items: start;
-    padding-top: clamp(2.5rem, 6vw, 6rem);
-  }
-  .ct__side {
-    grid-column: 1 / span 5;
-    display: grid;
-    gap: clamp(2rem, 4vw, 3.5rem);
-  }
-  .ct__intro {
-    max-width: 20ch;
-  }
-  .ct__facts {
-    border-top: 1px solid var(--line-2);
-  }
-  .ct__facts > div {
-    display: grid;
-    grid-template-columns: 7.5rem minmax(0, 1fr);
-    gap: 1rem;
-    align-items: baseline;
-    padding-block: 0.95rem;
-    border-bottom: 1px solid var(--line);
-  }
-  .ct__facts dt {
-    color: var(--fg-3);
-  }
-  .ct__facts dd {
-    font-weight: 500;
-    letter-spacing: -0.01em;
-  }
-  .ct__time {
-    display: flex;
-    align-items: baseline;
-    gap: 0.6rem;
-    font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2.6rem);
-    font-weight: 600;
-    letter-spacing: -0.03em;
-    line-height: 1;
-    font-variant-numeric: tabular-nums;
-  }
-  .ct__status-row {
-    display: flex;
-    align-items: center;
-    gap: 0.8em;
-  }
-  .ct__socials {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem 1.25rem;
-  }
-  .ct__socials a {
-    transition:
-      color 0.35s var(--ease-out),
-      background-size 0.5s var(--ease-out);
-  }
-  .ct__socials a:hover,
-  .ct__socials a:focus-visible {
-    color: var(--tint, var(--fg));
-  }
-
-  .ct__form {
-    grid-column: 7 / -1;
-    display: grid;
-    gap: clamp(1.4rem, 2.4vw, 2.2rem);
-    padding: clamp(1.25rem, 2.6vw, 2.75rem);
-    border-radius: calc(var(--radius) * 1.3);
-    background: var(--surface);
-    box-shadow: inset 0 0 0 1px var(--line);
-  }
-  .field {
-    display: grid;
-    gap: 0.55rem;
-  }
-  .field__label {
-    color: var(--fg-3);
-    transition: color 0.3s;
-  }
-  .field:focus-within .field__label {
-    color: var(--fg);
-  }
-  .field__input {
-    width: 100%;
-    padding: 0.35em 0 0.5em;
-    border: 0;
-    border-bottom: 1px solid var(--line-2);
-    border-radius: 0;
-    background: transparent;
-    font-size: clamp(1.25rem, 1rem + 1.1vw, 2rem);
-    font-weight: 500;
-    letter-spacing: -0.02em;
-    line-height: 1.2;
-    outline: none;
-    resize: vertical;
-    transition: border-color 0.3s;
-  }
-  .field__input:focus-visible {
-    border-bottom-color: var(--fg);
-    box-shadow: 0 1px 0 0 var(--fg);
-  }
-  .field__input:-webkit-autofill {
-    -webkit-text-fill-color: var(--fg);
-    box-shadow: 0 0 0 100px var(--surface) inset;
-    caret-color: var(--fg);
-  }
-  textarea.field__input {
-    min-height: 5.5em;
-  }
-  /* tap-to-pick chips */
-  .choices {
-    min-width: 0;
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-  .choices legend {
-    margin-bottom: 0.9rem;
-    padding: 0;
-  }
-  .choices__list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-  .choice {
-    position: relative;
-  }
-  .choice input {
-    position: absolute;
-    inset: 0;
-    opacity: 0;
-    margin: 0;
-  }
-  .choice span {
+  .free {
     display: inline-flex;
     align-items: center;
-    gap: 0.55em;
-    padding: 0.7em 1.1em;
-    border-radius: 999px;
-    border: 1px solid var(--line-2);
-    font-size: 0.95rem;
+    gap: 0.9em;
+    color: var(--fg);
+    white-space: nowrap;
+  }
+
+  /* ---------- the form ---------- */
+  .cf {
+    padding-top: clamp(3.5rem, 7vw, 7.5rem);
+  }
+  .cf__rows {
+    position: relative;
+  }
+  .cf__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.1fr);
+    align-items: baseline;
+    gap: 0.75rem clamp(1.75rem, 3vw, 3rem);
+    margin: 0;
+    padding-block: clamp(1.15rem, 1.9vw, 2rem);
+    border-top: 1px solid var(--line-2);
+  }
+  .cf__row:last-child {
+    border-bottom: 1px solid var(--line-2);
+  }
+  .cf__label {
+    font-size: clamp(1.6rem, 1rem + 1.75vw, 3.25rem);
+    font-weight: 850;
+    line-height: 0.92;
+    letter-spacing: -0.005em;
+    transition: color 0.35s var(--ease-out);
+  }
+  .cf__input {
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    font-size: clamp(1.35rem, 1rem + 1.35vw, 2.6rem);
     font-weight: 500;
-    letter-spacing: -0.01em;
-    transition:
-      background-color 0.35s var(--ease-out),
-      border-color 0.35s var(--ease-out),
-      color 0.35s var(--ease-out);
+    line-height: 1.2;
+    letter-spacing: -0.03em;
+    outline: none;
   }
-  /* a small dot in the service's colour */
-  .choice[style] span::before {
+  .cf__input::placeholder {
+    color: #55524e;
+    opacity: 1;
+  }
+  textarea.cf__input {
+    display: block;
+    min-height: 5.6em;
+    resize: none;
+    field-sizing: content; /* (as tall as the message) */
+  }
+  .cf__input:-webkit-autofill {
+    -webkit-text-fill-color: var(--fg);
+    box-shadow: 0 0 0 100px var(--bg) inset;
+    caret-color: var(--fg);
+  }
+  /* the one that is being filled in stays lit, the names of the others step back */
+  .cf__rows:has(.cf__row:focus-within) .cf__row:not(:focus-within) .cf__label {
+    color: #3a3a3c;
+  }
+  .cf__row:focus-within .cf__label {
+    animation: plates 0.8s var(--ease-out);
+  }
+  .cf__choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem clamp(1rem, 1.7vw, 1.9rem);
+  }
+  .cf__choice {
+    position: relative;
+    display: block;
+    padding-block: 0.2em;
+    color: #6b6863;
+    font-size: clamp(1.3rem, 1rem + 0.9vw, 2.1rem);
+    font-weight: 850;
+    letter-spacing: 0;
+    cursor: pointer;
+    transition: color 0.35s var(--ease-out);
+  }
+  .cf__choice input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .cf__choice span {
+    display: flex;
+    align-items: center;
+    gap: 0.35em;
+  }
+  .cf__choice span::before {
     content: '';
-    width: 0.5em;
-    height: 0.5em;
+    width: 0.42em;
+    height: 0.42em;
     border-radius: 50%;
-    background: var(--tint);
-    transition: background-color 0.35s var(--ease-out);
+    box-shadow: inset 0 0 0 1.5px currentColor;
+    transition: background-color 0.2s;
   }
-  .choice:hover span {
-    border-color: var(--fg-2);
+  .cf__choice:has(input:checked) {
+    color: var(--fg);
   }
-  .choice input:focus-visible + span {
+  .cf__choice:has(input:checked) span {
+    animation: plates 0.7s var(--ease-out);
+  }
+  .cf__choice input:checked + span::before {
+    background: currentColor;
+  }
+  .cf__choice input:focus-visible + span {
     outline: 1px solid var(--fg);
-    outline-offset: 3px;
+    outline-offset: 6px;
   }
-  .choice input:checked + span {
-    background: var(--tint, var(--fg));
-    border-color: transparent;
-    color: var(--ink);
+  @media (hover: hover) and (pointer: fine) {
+    .cf__choice:hover {
+      color: var(--fg);
+    }
   }
-  .choice input:checked + span::before {
-    background: var(--ink);
-  }
-  .ct__trap {
+  .cf__trap {
     position: absolute;
     left: -200vw;
   }
-  .ct__send {
+
+  /* ---------- send ---------- */
+  .cf__row--end {
+    align-items: center;
+  }
+  .cf__end {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 1rem 1.5rem;
-    padding-top: 0.4rem;
+    gap: 1rem clamp(1.25rem, 2vw, 2rem);
   }
-  .ct__send .pill:disabled {
-    opacity: 0.6;
+  .cf__send {
+    font-size: clamp(1.15rem, 0.9rem + 0.75vw, 1.75rem);
+    touch-action: manipulation;
+  }
+  .cf__send:disabled {
+    --pill-bg: var(--fg-3);
     cursor: progress;
   }
-  .ct__note {
+  .cf__note {
     flex: 1 1 16rem;
-    color: var(--fg-2);
-    text-transform: none;
-    letter-spacing: 0;
-    font-size: 0.8rem;
-    line-height: 1.5;
+    max-width: 38ch;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
   }
-  .ct__form[data-state='sent'] .ct__note {
-    color: var(--fg);
+  .cf__note:empty {
+    display: none;
   }
 
-  @media (max-width: 900px) {
-    .ct__side,
-    .ct__form {
-      grid-column: 1 / -1;
+  /* ---------- elsewhere ---------- */
+  .el {
+    padding-block: clamp(6rem, 12vw, 13rem) clamp(2rem, 5vw, 5rem);
+  }
+  .el__list {
+    position: relative;
+  }
+  .el__item {
+    border-top: 1px solid var(--line-2);
+  }
+  .el__item:last-of-type {
+    border-bottom: 1px solid var(--line-2);
+  }
+  .el__link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+    padding-block: clamp(1.05rem, 1.8vw, 2.1rem);
+    outline-offset: -2px;
+    transition: color 0.35s var(--ease-out);
+  }
+  .el__name {
+    font-size: clamp(2.9rem, 0.6rem + 7.4vw, 10rem);
+    transition: transform 0.6s var(--ease-out);
+  }
+  .el__icon {
+    width: clamp(1.7rem, 3.6vw, 4.5rem);
+    aspect-ratio: 1;
+    transition: transform 0.6s var(--ease-out);
+  }
+  .el__icon :global(svg) {
+    width: 100%;
+    height: 100%;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .el__list:has(.el__link:hover) .el__link:not(:hover) {
+      color: #2b2b2d;
+    }
+    .el__link:hover .el__name {
+      transform: translateX(clamp(0.5rem, 1.3vw, 1.75rem));
+    }
+    .el__link:hover .el__icon {
+      transform: rotate(-8deg) scale(1.06);
+    }
+  }
+
+  @media (max-width: 760px) {
+    .cf__row {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .cf__row--end {
+      gap: 1.1rem;
+    }
+    .cf__send {
+      justify-content: center;
+      width: 100%;
     }
   }
 </style>

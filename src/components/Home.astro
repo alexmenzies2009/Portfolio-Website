@@ -3,6 +3,7 @@ import { Image, getImage } from 'astro:assets';
 import Arrow from './Arrow.astro';
 import { getWork } from '../lib/work';
 import Base from '../layouts/Base.astro';
+import IntroProof from './IntroProof.astro';
 import ProjectCard from '../components/ProjectCard.astro';
 import Services from '../components/Services.astro';
 import ContactCta from '../components/ContactCta.astro';
@@ -89,6 +90,7 @@ const introVoice = ['Graphic designer', 'web design', 'illustration', 'visuals']
 ---
 
 <Base title={title} noindex={noindex} htmlClass={[thread && 'has-thread', editorial && 'tx'].filter(Boolean).join(' ') || undefined}>
+  <IntroProof slot="intro" />
   {editorial && <link slot="head" rel="preload" href={serifUrl} as="font" type="font/woff2" crossorigin />}
   <section
     class:list={['hero', mosaic && 'hero--mosaic', emerge && 'hero--color', photo && 'hero--liquid', cover && 'hero--cover']}

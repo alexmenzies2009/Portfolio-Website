@@ -1,30 +1,40 @@
 ---
+// Page not found: 404, drawn in rings that run out from its 0, the button home.
 import Base from '../layouts/Base.astro';
-import PageHead from '../components/PageHead.astro';
-import Pill from '../components/Pill.astro';
+import LinesContact from '../components/LinesContact.astro';
 ---
 
 <Base title="Page not found" description="This page does not exist.">
-  <PageHead
-    title={['404', '']}
-    tint="var(--c-orange)"
-  >
-    <p class="nf__text lead" data-split data-delay="0.5">[ Page not found ] — this one must have been left on the artboard.</p>
-    <div class="nf__links" data-reveal data-delay="0.65">
-      <Pill href="/" label="Go home" />
-      <Pill href="/work/" label="See the work" ghost />
+  <LinesContact first heading="Page not found" label="Go home" href="/" wide={[{ text: '404', shape: 2.65, button: 1 }]} narrow={[{ text: '404', shape: 2, button: 1 }]}>
+    <div class="nf wrap">
+      <p class="nf__text">This page must have been left on the artboard.</p>
+      <a class="nf__link mono" href="/work/">See the work ↗</a>
     </div>
-  </PageHead>
+  </LinesContact>
 </Base>
 
 <style>
-  .nf__text {
-    max-width: 26ch;
-    color: var(--fg-2);
-  }
-  .nf__links {
+  .nf {
+    position: absolute;
+    inset: auto 0 0;
     display: flex;
     flex-wrap: wrap;
-    gap: 0.9rem;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem 2rem;
+    padding-block: clamp(0.9rem, 1.8vw, 1.6rem);
+  }
+  .nf__text {
+    font-size: clamp(1.15rem, 0.8rem + 1.1vw, 2.1rem);
+    font-weight: 600;
+    line-height: 1.12;
+    letter-spacing: -0.03em;
+  }
+  .nf__link {
+    color: var(--fg-2);
+    transition: color 0.35s var(--ease-out);
+  }
+  .nf__link:hover {
+    color: var(--fg);
   }
 </style>

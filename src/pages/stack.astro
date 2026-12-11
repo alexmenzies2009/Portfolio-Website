@@ -1,215 +1,256 @@
 ---
+// The tools Alex works with, in a net that stretches around the pointer (src/scripts/net.ts): their logos,
+// white, each becoming itself when the pointer is on it: three plates that slide together into its own
+// colours, like the logo in the intro.
 import Base from '../layouts/Base.astro';
-import PageHead from '../components/PageHead.astro';
+import LinesHead from '../components/LinesHead.astro';
+import LinesContact from '../components/LinesContact.astro';
 import Arrow from '../components/Arrow.astro';
-import ContactCta from '../components/ContactCta.astro';
-import { site, stack, tintFor } from '../data/site';
+import Pill from '../components/Pill.astro';
+import { stack } from '../data/site';
 
-const pad = (n: number) => String(n).padStart(2, '0');
-// each tool's icon, inlined: monochrome (src/assets/stack) and its real colours for the hover (stack/color)
+const intro = 'The tools I use every day — from Illustrator and Photoshop to After Effects and Notion.';
+// each tool's logo, inlined: in one colour (src/assets/stack) and in its own (stack/color)
 const mono = import.meta.glob<string>('../assets/stack/*.svg', { query: '?raw', import: 'default', eager: true });
 const colour = import.meta.glob<string>('../assets/stack/color/*.svg', { query: '?raw', import: 'default', eager: true });
-const icon = (name: string) => mono[`../assets/stack/${name}.svg`] ?? '';
-const iconColour = (name: string) => colour[`../assets/stack/color/${name}.svg`] ?? '';
-// the last tile fills whatever is left of the final row (4, 3 or 2 columns depending on the screen)
-const rest = (cols: number) => cols - (stack.length % cols) || cols;
+const tools = stack.map((t) => ({ ...t, svg: mono[`../assets/stack/${t.icon}.svg`] ?? '', real: colour[`../assets/stack/color/${t.icon}.svg`] ?? mono[`../assets/stack/${t.icon}.svg`] ?? '' }));
 ---
 
-<Base title="Stack" description="The tools Alex Menzies uses every day — from Illustrator and Photoshop to After Effects and Notion.">
-  <PageHead
-    title={['Tech', 'stack']}
-    count={stack.length}
-    intro="The tools I use every day — from Illustrator and Photoshop to After Effects and Notion."
-    slides={stack.map((t) => ({ label: t.name, icon: iconColour(t.icon) || icon(t.icon), href: t.href || undefined, external: !!t.href, accent: t.brand || undefined }))}
-    facts={[
-      { label: 'Tools', value: String(stack.length) },
-      { label: 'Main kit', value: 'Adobe CC' },
-      { label: site.locationShort, clock: true },
-    ]}
-    tint={tintFor('/stack/')}
-  />
+<Base title="Stack" description={intro}>
+  <LinesHead title="Tech stack" size="short">
+    <p class="lh__lead st__lead">{intro}</p>
+    <span class="mono">Scroll ↓</span>
+  </LinesHead>
 
   <section class="st wrap" aria-label="Tools">
-    <ul class="st__grid">
+    <ul class="st__grid" data-net>
       {
-        stack.map((tool, i) => {
+        tools.map((tool) => {
           const Tag = tool.href ? 'a' : 'div';
-          const linkProps = tool.href ? { href: tool.href, target: '_blank', rel: 'noopener' } : {};
           return (
-            <li data-reveal data-delay={(i % 4) * 0.06}>
-              <Tag class="st__tile" data-tilt style={tool.brand ? `--brand: ${tool.brand}` : undefined} {...linkProps}>
-                <span class="st__top mono">
-                  <span>{pad(i + 1)}</span>
-                  <span>{tool.label}</span>
-                </span>
-                <span class="st__icon" aria-hidden="true">
-                  <span class="st__mono" set:html={icon(tool.icon)} />
-                  <span class="st__real" set:html={iconColour(tool.icon)} />
-                </span>
-                <span class="st__name">
-                  {tool.name}
-                  {tool.href && <Arrow class="st__arrow" />}
+            <li class="st__cell">
+              <Tag class="st__tile" data-rings {...(tool.href ? { href: tool.href, target: '_blank', rel: 'noopener' } : {})}>
+                <span class="st__in" data-net-in>
+                  <span class="st__label mono">{tool.label}</span>
+                  <span class="st__logo" aria-hidden="true" data-rings-from>
+                    <span class="st__one" set:html={tool.svg} />
+                    {['c', 'y', 'p'].map((plate) => (
+                      <span class={`st__plate st__plate--${plate}`} set:html={tool.svg} />
+                    ))}
+                    <span class="st__real" set:html={tool.real} />
+                  </span>
+                  <span class="st__name cond">
+                    {tool.name}
+                    {tool.href && <Arrow class="st__arrow" />}
+                  </span>
                 </span>
               </Tag>
             </li>
           );
         })
       }
-      <li class="st__wide" data-reveal style={`--span4: ${rest(4)}; --span3: ${rest(3)}; --span2: ${rest(2)}`}>
-        <a class="st__tile st__tile--cta" href="/work/">
-          <span class="st__top mono">
-            <span>→</span>
-            <span>See them at work</span>
-          </span>
-          <span class="st__cta display">View the work</span>
-        </a>
-      </li>
     </ul>
+    <p class="st__more" data-reveal><Pill href="/work/" label="See them at work" /></p>
   </section>
 
-  <ContactCta />
+  <LinesContact />
 </Base>
 
+<script>
+  import { finePointer, reduced } from '../scripts/motion';
+  import { initNet } from '../scripts/net';
+  import { whenStarted } from '../scripts/stretch';
+
+  whenStarted(initNet);
+  // on touch screens, where nothing hovers, the logos come together as they pass the middle of the screen
+  if (!finePointer && !reduced) {
+    const io = new IntersectionObserver((entries) => entries.forEach((e) => e.target.classList.toggle('is-on', e.isIntersecting)), { rootMargin: '-36% 0px -36% 0px' });
+    document.querySelectorAll('.st__tile').forEach((tile) => io.observe(tile));
+  }
+</script>
+
 <style>
+  .st__lead.lh__lead {
+    max-width: 34ch;
+    font-size: clamp(1.05rem, 0.85rem + 0.6vw, 1.6rem);
+  }
   .st {
-    padding-top: clamp(2.5rem, 6vw, 6rem);
+    padding-top: clamp(4rem, 8vw, 8rem);
+    /* (the canvas of the net is a little larger than the net) */
+    overflow-x: clip;
   }
-  /* a periodic table of tools */
   .st__grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--gap);
-  }
-  .st__wide {
-    grid-column: span var(--span4);
-  }
-  .st__tile {
     position: relative;
     display: grid;
-    grid-template-rows: auto 1fr auto;
-    gap: 1rem;
-    height: 100%;
-    min-height: clamp(13rem, 21vw, 22rem);
-    padding: clamp(0.9rem, 1.4vw, 1.4rem);
-    border-radius: var(--radius);
-    background: var(--surface);
-    box-shadow: inset 0 0 0 1px var(--line);
-    overflow: clip;
-    transition:
-      background-color 0.5s var(--ease-out),
-      color 0.5s var(--ease-out);
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    padding: 0 1px 1px 0;
   }
-  .st__top {
-    display: flex;
-    justify-content: space-between;
-    gap: 1rem;
-    color: var(--fg-2);
-    transition: color 0.5s var(--ease-out);
+  /* (neighbours share a hairline) */
+  .st__cell {
+    margin: 0 -1px -1px 0;
+    border: 1px solid var(--line-2);
   }
-  /* icons are monochrome (they follow the theme's text colour; --knock is the tile colour, for
-     details cut out of a logo). Hovering a tile brings up the real, coloured logo. */
+  /* (the script draws them) */
+  .st__grid:global(.is-net) .st__cell {
+    border-color: transparent;
+  }
+  .st__grid > :global(.net) {
+    position: absolute;
+    max-width: none;
+    pointer-events: none;
+  }
   .st__tile {
-    --knock: var(--surface);
-  }
-  .st__icon {
-    position: relative;
-    display: grid;
-    align-self: center;
-    justify-self: center;
-    width: clamp(3.2rem, 1.4rem + 4.2vw, 5.75rem);
-    aspect-ratio: 1;
-    transition:
-      scale 0.7s var(--ease-out),
-      rotate 0.7s var(--ease-out);
-  }
-  .st__mono,
-  .st__real {
-    grid-area: 1 / 1;
-    transition:
-      opacity 0.45s var(--ease-out),
-      scale 0.6s var(--ease-out),
-      filter 0.45s var(--ease-out);
-  }
-  .st__real {
-    opacity: 0;
-    scale: 0.86;
-    filter: blur(4px);
-  }
-  .st__icon :global(svg) {
     display: block;
-    width: 100%;
     height: 100%;
+    outline-offset: -2px;
+    transition: color 0.35s var(--ease-out);
   }
-  .st__tile:hover .st__mono,
-  a.st__tile:focus-visible .st__mono {
-    opacity: 0;
-    scale: 1.1;
-    filter: blur(4px);
+  .st__in {
+    position: relative;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    height: 100%;
+    min-height: clamp(9.5rem, 17.5vw, 21rem);
+    padding: clamp(0.7rem, 1.1vw, 1.25rem);
   }
-  .st__tile:hover .st__real,
-  a.st__tile:focus-visible .st__real {
-    opacity: 1;
-    scale: 1;
-    filter: none;
+  .st__label {
+    color: var(--fg-3);
+    transition: color 0.35s var(--ease-out);
   }
   .st__name {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    font-size: clamp(1.1rem, 0.95rem + 0.6vw, 1.5rem);
-    font-weight: 600;
-    letter-spacing: -0.025em;
+    font-size: clamp(1.05rem, 0.8rem + 0.85vw, 1.85rem);
+    font-weight: 850;
+    line-height: 0.95;
+    letter-spacing: 0.005em;
   }
   .st__tile :global(.st__arrow) {
-    width: 0.7em;
-    height: 0.7em;
-    color: var(--brand, currentColor);
+    width: 0.55em;
+    height: 0.55em;
+    transition: transform 0.5s var(--ease-out);
   }
-  .st__tile:hover,
-  a.st__tile:focus-visible {
-    --knock: var(--fg);
-    background: var(--fg);
-    color: var(--ink);
+
+  /* ---------- the logos ---------- */
+  .st__logo {
+    --knock: var(--bg);
+    --size: clamp(3.5rem, 5.3vw, 6.75rem);
+    position: relative;
+    display: grid;
+    place-self: center;
+    width: calc(var(--size) * 1.5);
+    aspect-ratio: 1;
+    padding: calc(var(--size) * 0.25);
+    isolation: isolate;
   }
-  .st__tile:hover .st__top,
-  a.st__tile:focus-visible .st__top {
-    color: var(--ink);
+  .st__logo > span {
+    grid-area: 1 / 1;
+    min-height: 0;
   }
-  .st__tile:hover .st__icon,
-  a.st__tile:focus-visible .st__icon {
-    scale: 1.12;
-    rotate: -6deg;
+  .st__logo :global(svg) {
+    display: block;
+    width: 100%;
+    height: 100%;
   }
-  .st__tile--cta {
-    background: transparent;
+  .st__one,
+  .st__real {
+    transition: opacity 0.35s var(--ease-out);
   }
-  .st__cta {
-    align-self: end;
-    grid-row: 2 / span 2;
-    font-size: clamp(2.4rem, 1rem + 6vw, 7.5rem);
-    line-height: 0.86;
-    transition: font-stretch 0.8s var(--ease-out);
+  .st__plate,
+  .st__real {
+    opacity: 0;
   }
-  .st__tile--cta:hover .st__cta {
-    --wdth: 112;
+  .st__plate {
+    mix-blend-mode: screen;
   }
+  .st__plate--c {
+    color: var(--c-cyan);
+    --off: translate(-24%, -12%) rotate(-5deg);
+  }
+  .st__plate--y {
+    color: var(--c-yellow);
+    --off: translate(-5%, 22%) rotate(3deg);
+  }
+  .st__plate--p {
+    color: var(--c-pink);
+    --off: translate(22%, 9%) rotate(4deg);
+  }
+  .st__tile:is(:global(.is-on), :focus-visible) .st__one {
+    opacity: 0;
+    transition-duration: 0.12s;
+  }
+  .st__tile:is(:global(.is-on), :focus-visible) .st__plate {
+    animation: st-join 0.8s var(--ease-io) both;
+  }
+  .st__tile:is(:global(.is-on), :focus-visible) .st__real {
+    opacity: 1;
+    transition-delay: 0.5s;
+  }
+  @keyframes st-join {
+    from {
+      opacity: 0;
+      transform: var(--off);
+    }
+    18% {
+      opacity: 1;
+    }
+    72% {
+      opacity: 1;
+      transform: none;
+    }
+    to {
+      opacity: 0;
+      transform: none;
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .st__tile:hover .st__one {
+      opacity: 0;
+      transition-duration: 0.12s;
+    }
+    .st__tile:hover .st__plate {
+      animation: st-join 0.8s var(--ease-io) both;
+    }
+    .st__tile:hover .st__real {
+      opacity: 1;
+      transition-delay: 0.5s;
+    }
+    .st__tile:hover .st__label {
+      color: var(--fg);
+    }
+    .st__tile:hover :global(.st__arrow) {
+      transform: translate(0.2em, -0.2em);
+    }
+    /* the others step back */
+    .st__grid:has(.st__tile:hover) .st__tile:not(:hover),
+    .st__grid:has(.st__tile:hover) .st__tile:not(:hover) .st__label {
+      color: #2b2b2d;
+    }
+  }
+
+  .st__more {
+    padding-top: clamp(1.75rem, 3vw, 3rem);
+  }
+
   @media (max-width: 1000px) {
     .st__grid {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
-    .st__wide {
-      grid-column: span var(--span3);
+    .st__logo {
+      --size: clamp(3rem, 9vw, 6rem);
     }
   }
   @media (max-width: 640px) {
-    .st__grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+    .st__in {
+      min-height: 9.25rem;
     }
-    .st__wide {
-      grid-column: span var(--span2);
+    .st__label,
+    .st__tile :global(.st__arrow) {
+      display: none;
     }
-    .st__cta {
-      font-size: clamp(1.6rem, 9vw, 2.6rem);
+    .st__in {
+      grid-template-rows: minmax(0, 1fr) auto;
     }
   }
 </style>

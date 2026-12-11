@@ -1,0 +1,143 @@
+---
+// The intro, on arrival and reload: the logo's three colours slide together on a dark sheet and light
+// up; then a wave runs out from it and dissolves both, so that the page lies there instead
+// (src/scripts/intro.js draws it, in a worker). loader.ts says when the wave may come. Where a worker
+// cannot draw (older Safari), the logo fades in and out.
+import Logo from './Logo.astro';
+import logo from '../assets/brand/logo.svg?raw';
+import intro from '../scripts/intro.js?raw';
+
+/** the mark (the logo's other path is only a shade around it) */
+const mark = [...logo.matchAll(/ d="([^"]+)"/g)][1][1];
+---
+
+<div class="loader intro" aria-hidden="true">
+  <canvas class="intro__canvas"></canvas>
+  <Logo class="intro__logo" />
+</div>
+
+<script is:inline define:vars={{ intro, mark }}>
+  (function () {
+    var html = document.documentElement;
+    var sheet = document.querySelector('.intro');
+    var canvas = sheet.querySelector('canvas');
+    if (!html.classList.contains('is-loading')) return sheet.remove();
+
+    var worker, shown, begun = performance.now();
+    /** the page may be seen */
+    var show = function () {
+      if (shown) shown();
+      shown = null;
+    };
+    var remove = function () {
+      if (worker) worker.terminate();
+      worker = null;
+      sheet.remove();
+    };
+    /** nothing to draw with: the logo by itself */
+    var plain = function () {
+      if (worker) worker.terminate();
+      worker = null;
+      sheet.classList.remove('is-open');
+      sheet.classList.add('is-plain');
+      if (shown) setTimeout(show, 900);
+    };
+    try {
+      var off = canvas.transferControlToOffscreen();
+      worker = new Worker(URL.createObjectURL(new Blob([intro], { type: 'text/javascript' })));
+      worker.onerror = plain;
+      // (nothing is drawn in a tab that is not on show: it begins when it is)
+      var slow = setTimeout(function () {
+        if (!document.hidden) plain();
+      }, 1800);
+      worker.onmessage = function (e) {
+        clearTimeout(slow);
+        if (e.data === 'opens') {
+          // from here on there is only what the worker draws between you and the page
+          sheet.classList.add('is-open');
+          show();
+        } else if (e.data === 'gone') remove();
+        else if (e.data !== 'began') plain();
+      };
+      worker.postMessage({ canvas: off, logo: mark, w: sheet.clientWidth, h: sheet.clientHeight, dpr: devicePixelRatio }, [off]);
+      addEventListener('resize', function () {
+        if (worker) worker.postMessage({ w: sheet.clientWidth, h: sheet.clientHeight, dpr: devicePixelRatio });
+      });
+    } catch (err) {
+      plain();
+    }
+
+    var ready;
+    window.intro = {
+      isReady: new Promise(function (done) {
+        ready = done;
+      }),
+      ready: function () {
+        ready();
+      },
+      leave: function (done) {
+        shown = done;
+        if (worker) worker.postMessage({ go: true });
+        else setTimeout(show, Math.max(0, 1300 - (performance.now() - begun)));
+      },
+      end: function () {
+        sheet.classList.add('is-leaving');
+        // (the wave takes it away, and says so; otherwise it fades)
+        setTimeout(remove, sheet.classList.contains('is-open') ? 3000 : 450);
+      },
+    };
+  })();
+</script>
+
+<style>
+  .intro {
+    background: var(--bg);
+  }
+  .intro.is-open {
+    background: none;
+  }
+  .intro__canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .intro :global(.intro__logo) {
+    display: none;
+  }
+  .intro.is-plain .intro__canvas {
+    display: none;
+  }
+  .intro.is-plain :global(.intro__logo) {
+    display: block;
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: min(36vw, 66vh);
+    height: auto;
+    animation: intro-in 0.8s var(--ease-out) both;
+  }
+  @keyframes intro-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+  @media (max-aspect-ratio: 1) {
+    .intro.is-plain :global(.intro__logo) {
+      width: 56vw;
+    }
+  }
+  /* (on its way out it is no longer held by html.is-loading) */
+  .intro.is-leaving {
+    position: fixed;
+    inset: 0;
+    z-index: 150;
+    display: block;
+    color: var(--fg);
+    pointer-events: none;
+  }
+  .intro.is-leaving:not(.is-open) {
+    opacity: 0;
+    transition: opacity 0.35s var(--ease-out);
+  }
+</style>

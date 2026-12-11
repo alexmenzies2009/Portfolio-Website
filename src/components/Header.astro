@@ -8,9 +8,11 @@ import { site } from '../data/site';
     <Logo class="hdr__mark" />
   </a>
   <div class="hdr__right">
-    <button class="hdr__theme" type="button" data-theme-toggle aria-label="Switch to light mode">
-      <span class="hdr__dial" aria-hidden="true"></span>
-    </button>
+    {site.lightMode && (
+      <button class="hdr__theme" type="button" data-theme-toggle aria-label="Switch to light mode">
+        <span class="hdr__dial" aria-hidden="true"></span>
+      </button>
+    )}
   <button class="hdr__toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="menu" aria-label="Open menu">
     <span class="mono" data-menu-label>Menu</span>
     <span class="hdr__bars" aria-hidden="true"><i></i><i></i></span>
@@ -43,10 +45,10 @@ import { site } from '../data/site';
   .hdr :global(.hdr__mark) {
     width: clamp(2.5rem, 2rem + 1.5vw, 3.5rem);
     height: auto;
-    transition: transform 0.7s var(--ease-out);
+    font-size: 4rem; /* (how far its plates part is in em) */
   }
-  .hdr__logo:hover :global(.hdr__mark) {
-    transform: scale(1.08) rotate(-4deg);
+  .hdr__logo:is(:hover, :focus-visible) :global(.hdr__mark) {
+    animation: plates 0.8s var(--ease-out);
   }
   /* the theme switch sits close to the menu button: their paddings meet, so the dial stands about
      a rem from "Menu" and both keep a full hit area */
@@ -98,6 +100,13 @@ import { site } from '../data/site';
   .hdr__toggle:hover .hdr__bars i:last-child {
     transform: scaleX(0.55);
     transform-origin: right;
+  }
+  .hdr__toggle:is(:hover, :focus-visible) > * {
+    animation: plates 0.8s var(--ease-out);
+    font-size: 2.2rem;
+  }
+  .hdr__toggle > .mono {
+    font-size: var(--fs-mono);
   }
   :global(html.menu-open) .hdr__bars i:first-child {
     transform: translateY(3.75px) rotate(45deg);

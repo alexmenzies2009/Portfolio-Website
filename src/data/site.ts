@@ -4,9 +4,10 @@
 import type { ImageMetadata } from 'astro';
 import { palette } from '../lib/palette';
 import portrait from '../assets/about/portrait.webp';
+import scene from '../assets/about/portrait-scene.webp';
 import svcGraphics from '../assets/services/graphics.webp';
 import svcBranding from '../assets/services/branding.webp';
-import svcUiUx from '../assets/services/ui-ux.webp';
+import svcPrint from '../content/work/vrije-tijd/cover.webp';
 import svcWeb from '../assets/services/web-design.webp';
 
 export const site = {
@@ -18,15 +19,17 @@ export const site = {
   timezone: 'Europe/Brussels',
   /** Set to false to hide the "Available for work" badges. */
   available: true,
+  /** Set to true to bring back the light mode and its switch (the dial beside the menu button). */
+  lightMode: false,
   intro: "Hi! I'm Alex, I'm a young Graphic designer based in Brussels specialising in web design, illustration and visuals.",
   workIntro: 'Get a glimpse of some of my best and selected work! If you want to see more, don’t hesitate to see.',
   allWorkIntro: 'Take a look at all of the projects I had the opportunity to work on and how they made me the designer I am today.',
   contactIntro: 'I’m always open to collaborate on a project or hear about an opportunity!',
   playgroundIntro: "Welcome to a new world, a place where I play, a place where I showcase and unleash my creativity in AI. Trust me, it's the future.",
   /** Words that rotate in front of "Designer" on the home page. */
-  disciplines: ['Graphic', 'Brand', 'UI+UX', 'Web'],
+  disciplines: ['Graphic', 'Brand', 'Print', 'Web'],
   /** The colour each of those words takes on the home page (from the project palette). */
-  disciplineAccents: [palette.yellow, palette.cyan, palette.violet, palette.red],
+  disciplineAccents: [palette.yellow, palette.cyan, palette.pink, palette.red],
 };
 
 /** Menu links. "tint" is each page's colour: its menu link on hover and the label at the top of the page. */
@@ -52,15 +55,22 @@ const socialIcons = import.meta.glob<string>('../assets/social/*.svg', { query: 
 /** A network's icon as inline SVG markup. */
 export const socialIcon = (name: string) => socialIcons[`../assets/social/${name}.svg`] ?? '';
 
-export const services: { name: string; image: ImageMetadata }[] = [
-  { name: 'Graphics', image: svcGraphics },
-  { name: 'Branding', image: svcBranding },
-  { name: 'UI+UX', image: svcUiUx },
-  { name: 'Web Design', image: svcWeb },
+/** What Alex does. "filter" is the tag a click leads to on /work/; "peek" are the projects that show when
+ * the pointer is on it: the folder's name, and the spot in its cover that is seen (0 to 1, across and down).
+ * (The pictures are only used by the earlier home pages.) */
+export const services: { name: string; filter: string; peek: [slug: string, x?: number, y?: number][]; image: ImageMetadata }[] = [
+  { name: 'Graphics', filter: 'Design', peek: [['neon-rider', 0.5, 0.3], ['the-batman-banners', 0.52, 0.4], ['coldwalk'], ['mario', 0.5, 0.35], ['ai']], image: svcGraphics },
+  { name: 'Branding', filter: 'Branding', peek: [['personal', 0.48], ['noval', 0.5], ['ikonik', 0.52], ['boogie', 0.64], ['mirace', 0.51]], image: svcBranding },
+  { name: 'Print', filter: 'Print', peek: [['vrije-tijd', 0.36], ['christmas', 0.45], ['smartdata-folder', 0.54], ['festive-stickers', 0.5], ['easygym-folder', 0.5]], image: svcPrint },
+  { name: 'Web Design', filter: 'UI/UX', peek: [['back-to-school', 0.48], ['kotfinder', 0.46], ['fest-gent', 0.6], ['schuifdeurtje', 0.42, 0.7], ['easygym', 0.5, 0.6]], image: svcWeb },
 ];
 
 export const about = {
   portrait,
+  /** The portrait at the top of the home page, and where the face is in it (0 to 1, across and down),
+   * with the picture's height against the head's. */
+  scene,
+  face: [0.494, 0.465, 1.97] as [number, number, number],
   quotes: ['The best way to predict the future is to create it.', 'Stand high long enough and your lightning will come.'],
   experience: [
     { name: 'CBRE', role: 'Graphic designer', when: 'May 2025 – Present', href: 'https://www.cbre.be' },
@@ -131,9 +141,11 @@ export const playground = [
  *   provider: 'endpoint'  for a form service such as Formspree or Web3Forms; paste its URL in `endpoint`
  *   provider: 'off'       until one of the above is set up; the form then tells visitors to use the social links
  */
-export const contactForm: { provider: 'netlify' | 'endpoint' | 'off'; endpoint: string } = {
+export const contactForm: { provider: 'netlify' | 'endpoint' | 'off'; endpoint: string; page: string } = {
   provider: 'endpoint',
   // FormSubmit forwards each message to this inbox. The first message triggers a one-time
   // "activate" email from FormSubmit; click its link once and the form is live.
   endpoint: 'https://formsubmit.co/ajax/alex.menzies1@gmail.com',
+  /** the page the form is on, once online: a visitor without JavaScript comes back to it */
+  page: 'https://alexmenzies.vercel.app/contact/',
 };

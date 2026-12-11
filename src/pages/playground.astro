@@ -1,171 +1,556 @@
 ---
+// The Playground: what Alex makes with AI (the page before this one: playground-classic.astro, local).
+//
+// Its top stays put while the page scrolls on: the word in ten living letters, each a picture of its own
+// that moves; the O is an eye, and scrolling flies into it and from there through Alex's pieces in one go
+// (src/scripts/playground.ts). Then the pieces themselves.
+//
+// The letters and the film were made with Higgsfield: each letter from its plain shape, the film from
+// Alex's own pieces, one flight from each to the next. public/media/playground has the videos
+// (scripts/film.mjs packs the film; letters.mp4 is all the letters side by side).
 import { Image, getImage } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+import { existsSync } from 'node:fs';
 import Base from '../layouts/Base.astro';
-import PageHead from '../components/PageHead.astro';
-import ContactCta from '../components/ContactCta.astro';
-import { site, playground, tintFor } from '../data/site';
+import LinesContact from '../components/LinesContact.astro';
+import { rows } from '../lib/rows';
+import { site, playground } from '../data/site';
 
+const files = import.meta.glob<{ default: ImageMetadata }>('../assets/playground/{letters,film,faces}/*.webp', { eager: true });
+const file = (name: string) => files[`../assets/playground/${name}.webp`]?.default;
+const full = async (img: ImageMetadata) => (await getImage({ src: img, width: Math.min(img.width, 2560), format: 'webp', quality: 84 })).src;
 const pad = (n: number) => String(n).padStart(2, '0');
-const pieces = await Promise.all(
-  playground.map(async (p, i) => ({
-    ...p,
-    n: i + 1,
-    full: (await getImage({ src: p.image, width: Math.min(p.image.width, 2560), format: 'webp', quality: 84 })).src,
-  })),
+
+/** The letters: what each is made of, and where in its picture it lies (0 to 1: left, top, width, height). */
+const letters: Record<string, { of: string; at: [number, number, number, number] }> = {
+  p: { of: 'liquid chrome', at: [0.1523, 0.0898, 0.6963, 0.8203] },
+  l: { of: 'moss and flowers', at: [0.1855, 0.0898, 0.6289, 0.8203] },
+  a: { of: 'lava', at: [0.124, 0.0898, 0.751, 0.8203] },
+  y: { of: 'a furry monster', at: [0.1172, 0.0898, 0.7656, 0.8203] },
+  g: { of: 'a foil balloon', at: [0.1523, 0.0898, 0.6963, 0.8203] },
+  r: { of: 'neon light', at: [0.1572, 0.0898, 0.6855, 0.8203] },
+  o: { of: 'an eye', at: [0.09, 0.0898, 0.82, 0.8203] },
+  u: { of: 'ice', at: [0.166, 0.0898, 0.667, 0.8203] },
+  n: { of: 'sugar and jelly', at: [0.165, 0.0898, 0.6699, 0.8203] },
+  d: { of: 'an aquarium', at: [0.1543, 0.0898, 0.6914, 0.8203] },
+};
+const word = await Promise.all(
+  [['play'], ['gro', 'und']].map((row) =>
+    Promise.all(
+      row.map((part) =>
+        Promise.all(
+          [...part].map(async (name) => {
+            const img = file(`letters/${name}`);
+            return { name, img, ...letters[name], full: await full(name === 'o' ? file('film/1') : img) };
+          }),
+        ),
+      ),
+    ),
+  ),
 );
+
+/** What the film flies past, in this order (from the last back to the first). */
+const stops = [
+  ['The Eye', 'Believe'],
+  ['Outer Space', 'Universe'],
+  ['Spacecat', 'Illustration'],
+  ['Dark City', 'New York'],
+  ['Lights Out', 'Racing'],
+  ['Dark Ocean', 'Landscape'],
+  ['Retro House', 'Gaming'],
+  ['Warrior', 'Battle'],
+].filter((_, i) => file(`film/${i + 1}`));
+const flights = stops.filter((_, i) => existsSync(`public/media/playground/${i + 1}-wide.film`)).length;
+/** How far it scrolls (in screens): into the eye, from one piece to the next, until the lids are shut. */
+const dive = 1.15, long = 1.1, shut = 0.7;
+
+/** One face in what the letters are made of: a strip of each (src/scripts/faces.ts). */
+const faces = [
+  ['p', 'Chrome'],
+  ['l', 'Moss'],
+  ['a', 'Lava'],
+  ['y', 'Fur'],
+  ['g', 'Balloon'],
+  ['r', 'Neon'],
+  ['o', 'Human'],
+  ['u', 'Ice'],
+  ['n', 'Candy'],
+  ['d', 'Aquarium'],
+].flatMap(([letter, name]) => {
+  const img = file(`faces/${letter}`);
+  return img ? [{ name, img }] : [];
+});
+/** Where a strip begins when none is open (the head takes the middle third), for where the canvas cannot draw. */
+const cut = (i: number) => (i === 0 ? 0 : i === faces.length ? 100 : 31 + (38 * i) / faces.length);
+
+// the pieces, in rows that fill the width
+const pieces = await Promise.all(playground.map(async (p) => ({ ...p, full: await full(p.image), ar: Math.min(1.7, Math.max(0.62, p.image.width / p.image.height)), style: '' })));
+for (const [size, want, most] of [['', [0.42, 0.34], 4], ['p', [0.95, 0.7], 2]] as const) {
+  for (const { from, to, full: all } of rows(pieces.map((p) => p.ar), [...want], most, 1.5)) {
+    for (const p of pieces.slice(from, to)) {
+      p.style += `--${size}w:calc((100% - ${to - from - 1} * var(--gap)) * ${(p.ar / all).toFixed(5)} - 0.02px);--${size}ar:${p.ar.toFixed(3)};`;
+    }
+  }
+}
 ---
 
 <Base title="Playground" description={site.playgroundIntro} image={playground[0].image}>
-  <PageHead
-    title={['Play', 'ground']}
-    count={pieces.length}
-    intro={site.playgroundIntro}
-    slides={pieces.map((p) => ({ label: p.title, image: p.image, click: `.pg__item--${p.n} .pg__shot`, accent: p.accent || undefined }))}
-    facts={[
-      { label: 'Pieces', value: pad(pieces.length) },
-      { label: 'Medium', value: 'AI imagery' },
-      { label: site.locationShort, clock: true },
-    ]}
-    tint={tintFor('/playground/')}
-  />
+  <section
+    class="pg"
+    data-pg
+    data-dive={dive}
+    data-long={long}
+    data-shut={shut}
+    data-flights={flights}
+    data-film="/media/playground"
+    data-loop="/media/playground/letters.mp4"
+    data-loop-small="/media/playground/letters-small.mp4"
+    style={`--screens:${(dive + long * flights + shut).toFixed(3)}`}
+  >
+    <div class="pg__stage" data-pg-stage>
+      <canvas class="pg__canvas" data-pg-canvas aria-hidden="true"></canvas>
+      <div class="pg__in">
+        <h1 class="sr-only">Playground</h1>
+        <div class="pg__word">
+          {word.map((row) => (
+            <div class="pg__row">
+              {row.map((part) => (
+                <div class="pg__part">
+                  {part.map(({ name, img, of, at, full }) => (
+                    <button
+                      class="pg__letter"
+                      type="button"
+                      data-letter={name}
+                      data-at={at.join(' ')}
+                      data-lightbox={full}
+                      data-alt={`The letter ${name.toUpperCase()}, made of ${of}`}
+                      data-cursor="Zoom"
+                      style={`--x:${at[0]};--y:${at[1]};--w:${at[2]};--h:${at[3]}`}
+                      aria-label={`Open the letter ${name.toUpperCase()}, made of ${of}`}
+                    >
+                      <Image src={img} alt="" widths={[320, 480, 720, 1000]} sizes="(max-aspect-ratio: 4/5) 40vw, 32vw" quality={80} loading="eager" />
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+        <div class="pg__base" data-pg-base>
+          <p class="pg__lead">{site.playgroundIntro}</p>
+          <span class="mono">Scroll ↓</span>
+        </div>
+      </div>
 
-  <section class="pg-film wrap">
-    <div class="pg-film__frame frame" data-film>
-      <video src="/media/playground.mp4" autoplay muted loop playsinline preload="metadata" aria-label="Looping AI motion study"></video>
+      <div class="pg__film">
+        <ol class="pg__caps">
+          {stops.map(([title, label], i) => (
+            <li class="pg__cap" data-pg-cap>
+              <span class="pg__at mono">{pad(i + 1)} / {pad(stops.length)}</span>
+              <span class="pg__name cond">{title}</span>
+              <span class="pg__at mono">{label}</span>
+            </li>
+          ))}
+        </ol>
+        <a class="pg__skip mono" href="#pieces">Skip ↓</a>
+      </div>
+      <div class="pg__stills" aria-hidden="true">
+        {stops.map((_, i) => (
+          <Image src={file(`film/${i + 1}`)} alt="" widths={[960, 1600, 1920]} sizes="100vw" quality={78} loading="lazy" data-pg-still />
+        ))}
+      </div>
     </div>
   </section>
 
-  <section class="pg wrap section" aria-label="AI explorations">
-    <ul class="pg__grid grid">
-      {
-        pieces.map((p) => (
-          <li class:list={['pg__item', `pg__item--${p.n}`]} data-drift={p.n % 2 ? '-36' : '-70'}>
-            <button class="pg__shot frame" type="button" data-tilt data-lightbox={p.full} data-alt={`${p.title} — ${p.label}`} data-accent={p.accent} data-cursor="Zoom" data-reveal="clip" aria-label={`Open ${p.title}`}>
-              <Image src={p.image} alt={`${p.title} — ${p.label}, AI-generated artwork`} widths={[480, 800, 1200, 1800]} sizes="(min-width: 900px) 45vw, 100vw" quality={78} loading="lazy" />
-            </button>
-            <p class="pg__cap">
-              <span class="mono dim">
-                {pad(p.n)} — {p.label}
-              </span>
-              <span class="pg__title">{p.title}</span>
-            </p>
-          </li>
-        ))
-      }
+  <section class="fc" id="pieces" data-faces aria-labelledby="faces">
+    <canvas class="fc__canvas" data-faces-canvas aria-hidden="true"></canvas>
+    <ul class="fc__all">
+      {faces.map(({ name, img }, i) => (
+        <li class="fc__face" data-face style={`--from:${cut(i).toFixed(2)}%;--to:${(100 - cut(i + 1)).toFixed(2)}%`}>
+          <Image src={img} alt={`Alex's face: ${name.toLowerCase()}`} widths={[700, 1050, 1400, 2064]} sizes="(max-width: 700px) 250vw, 120vh" quality={80} loading="lazy" />
+        </li>
+      ))}
+    </ul>
+    <div class="fc__text">
+      <h2 class="fc__title cond" id="faces">Me, myself<br />&amp; AI</h2>
+      <p class="fc__names cond" aria-hidden="true">{faces.map(({ name }) => <span data-face-name>{name}</span>)}</p>
+    </div>
+  </section>
+
+  <section class="pk wrap" aria-label="Pieces">
+    <ul class="pk__grid" data-stretch>
+      {pieces.map((p) => (
+        <li class="pk__item" style={p.style}>
+          <button class="pk__frame" type="button" data-lightbox={p.full} data-alt={`${p.title} — ${p.label}`} data-cursor="Zoom" data-stretch-frame data-ripple aria-label={`Open ${p.title}`}>
+            <Image src={p.image} alt={`${p.title} — ${p.label}, AI-generated artwork`} widths={[480, 800, 1200, 1800]} sizes="(min-width: 760px) 45vw, 100vw" quality={78} loading="lazy" />
+          </button>
+          <p class="pk__cap" data-stretch-cap>
+            <span class="pk__name cond">{p.title}</span>
+            <span class="pk__label mono" data-stretch-end>{p.label}</span>
+          </p>
+        </li>
+      ))}
     </ul>
   </section>
 
-  <ContactCta />
+  <LinesContact />
 </Base>
 
 <script>
-  import { gsap, reduced } from '../scripts/motion';
-  // the film window grows to full width as it scrolls into view
-  const film = document.querySelector<HTMLElement>('[data-film]');
-  if (film && !reduced) {
-    gsap.fromTo(film, { scale: 0.72, borderRadius: 40 }, { scale: 1, borderRadius: 18, ease: 'none', scrollTrigger: { trigger: film, start: 'top 100%', end: 'top 18%', scrub: 0.5 } });
-  }
+  import { initPlayground } from '../scripts/playground';
+  import { initFaces } from '../scripts/faces';
+  initPlayground();
+  initFaces();
 </script>
 
 <style>
-  .pg-film {
-    padding-top: clamp(2.5rem, 6vw, 6rem);
+  .pg {
+    position: relative;
   }
-  .pg-film__frame {
-    aspect-ratio: 16 / 9;
-    max-height: 88svh;
+  .pg__stage {
+    position: relative;
+    isolation: isolate;
+    height: 100svh;
+    overflow: clip;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .pg__canvas {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
     width: 100%;
-    transform-origin: 50% 0%;
+    height: 100%;
   }
-  .pg__grid {
-    row-gap: clamp(3rem, 7vw, 8rem);
-    align-items: start;
+  .pg__stage :global(.pg__loop) {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 2px;
+    height: 2px;
+    opacity: 0;
+    pointer-events: none;
   }
-  .pg__item {
+  /* (they are only for the canvas) */
+  .pg__stills {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    overflow: clip;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .pg__canvas,
+  .pg__film,
+  .pg__stills {
+    display: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :global(html.js) .pg:not(:global(.is-plain)) {
+      height: calc((var(--screens) + 1) * 100svh);
+    }
+    :global(html.js) .pg:not(:global(.is-plain)) .pg__stage {
+      position: sticky;
+      top: 0;
+      height: 100lvh;
+    }
+    :global(html.js) .pg:not(:global(.is-plain)) :is(.pg__canvas, .pg__film, .pg__stills) {
+      display: block;
+    }
+    :global(html.js) .pg:not(:global(.is-plain)) .pg__letter :global(img) {
+      opacity: 0;
+    }
+  }
+
+  /* ---------- the word ---------- */
+  .pg__in {
+    --below: clamp(6.5rem, 13svh, 9rem);
+    --top: calc(var(--header-h) + 0.5rem);
+    --gap: clamp(0.3rem, 1.1vw, 1.25rem);
+    position: absolute;
+    inset: 0 0 auto;
     display: grid;
-    gap: 0.9rem;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) var(--below);
+    height: 100svh;
+    padding: var(--top) var(--gutter) 0;
   }
-  .pg__shot {
-    display: block;
-    width: 100%;
-    cursor: zoom-in;
+  .pg__word {
+    place-self: center;
+    display: grid;
+    gap: var(--gap);
+    width: min(100%, (100svh - var(--top) - var(--below)) * 2.08);
   }
-  .pg__shot :global(img) {
-    transition: transform 1.4s var(--ease-out);
+  .pg__row {
+    display: flex;
+    gap: var(--gap);
   }
-  .pg__shot:hover :global(img) {
-    transform: scale(1.04);
+  .pg__part {
+    display: contents;
+  }
+  .pg__letter {
+    position: relative;
+    flex: var(--w) 1 0;
+    min-width: 0;
+    aspect-ratio: var(--w) / var(--h);
+    border-radius: 0.5rem;
+  }
+  /* (the picture is larger than the letter in it) */
+  .pg__letter :global(img) {
+    position: absolute;
+    left: calc(var(--x) / var(--w) * -100%);
+    top: calc(var(--y) / var(--h) * -100%);
+    width: calc(100% / var(--w));
+    max-width: none;
+    height: auto;
+    aspect-ratio: 1;
+    mix-blend-mode: screen;
+    pointer-events: none;
+  }
+  .pg:global(.is-film) :is(.pg__letter, .pg__base) {
+    pointer-events: none;
+  }
+  .pg__base {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 1rem 2rem;
+    padding-bottom: clamp(1.1rem, 2.2vw, 2rem);
+    color: var(--fg-2);
+  }
+  .pg__lead {
+    max-width: 46ch;
+    color: var(--fg);
+    font-size: clamp(1.05rem, 0.85rem + 0.6vw, 1.6rem);
+    font-weight: 600;
+    line-height: 1.14;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+
+  /* ---------- the film: the name of the piece it is at ---------- */
+  .pg__film {
+    position: absolute;
+    inset: auto 0 0;
+    height: 100svh;
+    top: 0;
+    pointer-events: none;
   }
   .pg__cap {
+    position: absolute;
+    inset: auto var(--gutter) clamp(1.1rem, 2.2vw, 2rem);
     display: grid;
-    gap: 0.3rem;
+    justify-items: start;
+    gap: clamp(0.7rem, 1.2vw, 1.2rem);
+    visibility: hidden;
+    opacity: 0;
+    transition:
+      opacity 0.35s var(--ease-out),
+      visibility 0s 0.35s;
   }
-  .pg__title {
-    font-size: clamp(1.3rem, 1rem + 1.2vw, 2.1rem);
-    font-weight: 600;
-    letter-spacing: -0.03em;
-    line-height: 1.08;
+  .pg__cap:global(.is-on) {
+    visibility: visible;
+    opacity: 1;
+    transition-delay: 0s;
   }
-
-  /* a collage, not a table: every piece gets its own place and proportion */
-  .pg__item--1 {
-    grid-column: 1 / span 5;
+  .pg__cap:global(.is-on) .pg__name {
+    animation: plates 1s var(--ease-out);
   }
-  .pg__item--1 .pg__shot,
-  .pg__item--2 .pg__shot,
-  .pg__item--7 .pg__shot,
-  .pg__item--8 .pg__shot {
-    aspect-ratio: 1;
+  .pg__name {
+    font-size: clamp(3.4rem, 1rem + 8.4vw, 11rem);
   }
-  .pg__item--2 {
-    grid-column: 7 / -1;
-    margin-top: 14vw;
+  .pg__at {
+    color: var(--fg);
   }
-  .pg__item--3 {
-    grid-column: 2 / span 4;
+  .pg__skip {
+    position: absolute;
+    right: var(--gutter);
+    bottom: clamp(1.1rem, 2.2vw, 2rem);
+    visibility: hidden;
+    opacity: 0;
+    transition:
+      opacity 0.4s var(--ease-out),
+      visibility 0s 0.4s;
   }
-  .pg__item--3 .pg__shot {
-    aspect-ratio: 3 / 5;
+  .pg:global(.is-film) .pg__skip {
+    visibility: visible;
+    opacity: 1;
+    transition-delay: 0s;
+    pointer-events: auto;
   }
-  .pg__item--4 {
-    grid-column: 7 / span 3;
-    margin-top: 10vw;
-  }
-  .pg__item--4 .pg__shot {
-    aspect-ratio: 10 / 11;
-  }
-  .pg__item--5 {
-    grid-column: 10 / -1;
-    margin-top: 26vw;
-  }
-  .pg__item--5 .pg__shot {
-    aspect-ratio: 2 / 3;
-  }
-  .pg__item--6 {
-    grid-column: 2 / span 10;
-  }
-  .pg__item--6 .pg__shot {
-    aspect-ratio: 3 / 2;
-  }
-  .pg__item--7 {
-    grid-column: 1 / span 6;
-  }
-  .pg__item--8 {
-    grid-column: 8 / -1;
-    margin-top: 12vw;
+  @media (hover: hover) and (pointer: fine) {
+    .pg__skip:hover {
+      animation: plates 0.7s var(--ease-out);
+    }
   }
 
+  /* ---------- one face in ten materials ---------- */
+  .fc {
+    --ph: min(110svh, 141.7vw);
+    position: relative;
+    isolation: isolate;
+    height: min(100svh, 160vw);
+    overflow: clip;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+    scroll-margin-top: 0;
+  }
+  .fc__canvas {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    display: none;
+    width: 100%;
+    height: 100%;
+  }
+  .fc__all {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    mask-image: linear-gradient(transparent, #000 7%, #000 76%, transparent);
+  }
+  .fc__face {
+    position: absolute;
+    inset: 0;
+    clip-path: inset(0 calc(var(--to) + 1px) 0 calc(var(--from) + 1px));
+  }
+  .fc__face :global(img) {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: auto;
+    max-width: none;
+    height: var(--ph);
+    translate: -50% 0;
+  }
+  .fc:global(.is-live) .fc__canvas {
+    display: block;
+  }
+  .fc:global(.is-live) .fc__face :global(img) {
+    display: none;
+  }
+  .fc__text {
+    position: absolute;
+    inset: auto var(--gutter) clamp(1.1rem, 2.2vw, 2rem);
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: 1rem 2rem;
+    pointer-events: none;
+  }
+  .fc__title,
+  .fc__names {
+    font-size: clamp(2.6rem, 1rem + 4.6vw, 6.75rem);
+  }
+  .fc__names {
+    display: grid;
+    justify-items: end;
+    text-align: right;
+  }
+  .fc__names span {
+    grid-area: 1 / 1;
+    visibility: hidden;
+  }
+  .fc__names span:global(.is-on) {
+    visibility: visible;
+    animation: plates 0.9s var(--ease-out);
+  }
+
+  /* ---------- the pieces ---------- */
+  .pk {
+    --gap: clamp(0.75rem, 1.6vw, 1.75rem);
+    scroll-margin-top: var(--header-h);
+    padding-block: clamp(4.5rem, 9vw, 9.5rem);
+    /* (as on /work/: a piece's box is moved past the side of the screen while it stretches) */
+    overflow-x: clip;
+  }
+  .pk__grid {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    gap: clamp(1.75rem, 3vw, 3.25rem) var(--gap);
+  }
+  .pk__item {
+    flex: 0 0 var(--w);
+  }
+  .pk__frame {
+    position: relative;
+    isolation: isolate;
+    display: block;
+    width: 100%;
+    aspect-ratio: var(--ar);
+    overflow: clip;
+    border-radius: var(--radius);
+    background: var(--surface);
+    cursor: zoom-in;
+  }
+  .pk__frame :global(img) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .pk__cap {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-top: clamp(0.8rem, 1.1vw, 1.15rem);
+  }
+  .pk__name {
+    font-size: clamp(1.2rem, 1rem + 0.7vw, 1.85rem);
+    font-weight: 850;
+    line-height: 0.95;
+    letter-spacing: 0.005em;
+  }
+  .pk__label {
+    color: var(--fg-3);
+    white-space: nowrap;
+    transition: opacity 0.25s var(--ease-out);
+  }
+  .pk__frame:global(.is-back) + .pk__cap .pk__label {
+    opacity: 0;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .pk__frame:hover + .pk__cap .pk__name {
+      animation: plates 0.8s var(--ease-out);
+    }
+  }
+
+  @media (max-aspect-ratio: 4/5) {
+    .pg__in {
+      --below: clamp(9.5rem, 23svh, 13rem);
+    }
+    /* PLAY, GRO, UND */
+    .pg__word {
+      width: min(100%, (100svh - var(--top) - var(--below)) * 0.93);
+    }
+    .pg__row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .pg__part {
+      display: flex;
+      gap: var(--gap);
+    }
+    .pg__base {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
   @media (max-width: 760px) {
-    .pg__item {
-      grid-column: 1 / -1 !important;
-      margin-top: 0 !important;
+    /* (the title over the face's shoulders, the name of what it is made of above it) */
+    .fc__text {
+      flex-direction: column-reverse;
+      align-items: stretch;
     }
-    .pg__item:nth-child(even) {
-      padding-left: 14vw;
+    .pk__item {
+      flex-basis: var(--pw);
     }
-    .pg__item:nth-child(3n) {
-      padding-right: 14vw;
-      padding-left: 0;
+    .pk__frame {
+      aspect-ratio: var(--par);
     }
   }
 </style>

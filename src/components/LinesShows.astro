@@ -1,0 +1,86 @@
+---
+// Bottom right at the top of a page: "Scroll", or the name of the picture a wave has brought in there
+// (src/scripts/lines.ts), a link to it or a button that opens it in the viewer.
+import Arrow from './Arrow.astro';
+
+interface Props {
+  /** `at`: its number among the stage's pictures; `open`: what a click on it clicks on (a selector) */
+  shows: { title: string; at: number; href?: string; external?: boolean; open?: string; tint?: string }[];
+}
+const { shows } = Astro.props;
+---
+
+<div class="ls mono">
+  <span class="ls__scroll">Scroll ↓</span>
+  {
+    shows.map(({ title, at, href, external, open, tint }) => {
+      const Tag = href ? 'a' : open ? 'button' : 'span';
+      const props = href ? { href, ...(external ? { target: '_blank', rel: 'noopener' } : {}) } : open ? { type: 'button', 'data-open': open } : {};
+      return (
+        <Tag class="ls__show" data-lines-show={at} style={tint ? `--tint:${tint}` : undefined} {...props}>
+          <span>{title}</span>
+          {(href || open) && <Arrow />}
+        </Tag>
+      );
+    })
+  }
+</div>
+
+<style>
+  .ls {
+    display: grid;
+    justify-items: end;
+    overflow: clip;
+    overflow-clip-margin: 4px;
+  }
+  .ls > * {
+    grid-area: 1 / 1;
+    transition:
+      transform 0.55s var(--ease-out),
+      opacity 0.3s var(--ease-out),
+      visibility 0s;
+  }
+  .ls__show {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75em;
+    color: var(--fg);
+    letter-spacing: inherit;
+    text-transform: inherit;
+    white-space: nowrap;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(130%);
+    transition-delay: 0s, 0s, 0.3s;
+  }
+  .ls__show::before {
+    content: '';
+    width: 0.5em;
+    height: 0.5em;
+    border-radius: 50%;
+    background: var(--tint, var(--fg));
+  }
+  .ls__show :global(.arrow) {
+    width: 0.8em;
+    height: 0.8em;
+    transition: transform 0.25s var(--ease-out);
+  }
+  .ls__show:global(.is-on) {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition-delay: 0.08s, 0.08s, 0s;
+  }
+  .ls:has(:global(.is-on)) .ls__scroll {
+    opacity: 0;
+    transform: translateY(-130%);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .ls__show:hover :global(.arrow) {
+      transform: translate(0.2em, -0.2em);
+    }
+  }
+  .ls__show:focus-visible {
+    outline-offset: 0;
+  }
+</style>

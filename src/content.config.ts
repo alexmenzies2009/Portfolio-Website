@@ -19,7 +19,7 @@ const work = defineCollection({
     tools: z.array(z.string()).default([]),
     /** Position in the work list (1 = first). Leave out and the project goes to the very front. */
     order: z.number().default(0),
-    /** Show on the home page under "Selected work" */
+    /** Show under "Selected work" on the old home pages (the present one has its own list: `picks` in WorkStrips.astro) */
     featured: z.boolean().default(false),
     /** The colour the site borrows while this project is in focus. Leave out for neutral. */
     accent: z.string().optional(),

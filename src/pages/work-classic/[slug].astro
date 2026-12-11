@@ -6,6 +6,7 @@ import { render } from 'astro:content';
 import { getWork, type Project } from '../../lib/work';
 import type { ImageMetadata } from 'astro';
 import Base from '../../layouts/Base.astro';
+import IntroProof from '../../components/IntroProof.astro';
 import Arrow from '../../components/Arrow.astro';
 import Pill from '../../components/Pill.astro';
 
@@ -51,7 +52,8 @@ const embed = video
 const box = (img: ImageMetadata) => `--ar:${(img.width / img.height).toFixed(4)};--max:${Math.round(img.width * 1.15)}px`;
 ---
 
-<Base title={`${title} · ${category} (classic)`} description={tagline} image={cover} accent={accent} noindex>
+<Base title={`${title} · ${category} (classic)`} description={tagline} image={cover} accent={accent} glow noindex>
+  <IntroProof slot="intro" />
   <article class="pj">
     <header class="pj__head wrap">
       <div class="pj__nav mono" data-reveal data-delay="0.5">

@@ -1,7 +1,7 @@
 // Scroll + reveal system. Everything here is driven by data-attributes in the markup:
 //
 //   data-split="lines|words|chars"  text that rises out of a mask when it enters the viewport
-//   data-reveal                     block that fades up            (data-reveal="clip": a block of colour opens into the image;
+//   data-reveal                     block that fades up            (data-reveal="clip": a picture that opens from its bottom edge;
 //                                                                    data-reveal="grow": opens from no width, pushing its neighbours apart)
 //   data-delay="0.2"                extra delay for either of the above
 //   data-parallax="0.1"             image drifts inside its frame while scrolling
@@ -51,18 +51,8 @@ export function lockScroll(lock: boolean) {
 
 const num = (v: string | undefined, fallback: number) => (v === undefined || v === '' || Number.isNaN(Number(v)) ? fallback : Number(v));
 
-// The colour a media frame shows while it opens: the project's accent (a card or piece's
-// data-accent, or the page's own on a project page), else the palette in turn.
-const PALETTE = ['--c-yellow', '--c-cyan', '--c-violet', '--c-red', '--c-pink', '--c-orange', '--c-green'];
-let nextColor = 0;
-
 // every running media reveal, so a block of them can be finished at once (finishReveals)
 const reveals = new Map<HTMLElement, gsap.core.Timeline>();
-function revealColor(el: HTMLElement) {
-  const own = el.closest<HTMLElement>('[data-accent]')?.dataset.accent || document.documentElement.dataset.accentBase;
-  if (own) return own;
-  return getComputedStyle(document.documentElement).getPropertyValue(PALETTE[nextColor++ % PALETTE.length]).trim();
-}
 
 /** Finishes every media reveal inside `root` at once (for content shuffled in place, like the work filter). */
 export function finishReveals(root: ParentNode) {
@@ -146,7 +136,6 @@ export function initReveals(root: ParentNode = document) {
     kind: 'clip' | 'grow' | 'up';
     delay: number;
     radius: number;
-    color: string;
     shift: number;
     after: HTMLElement[];
     inner: HTMLElement | null;
@@ -162,9 +151,8 @@ export function initReveals(root: ParentNode = document) {
     // (something at the very bottom of the first screen, like the hero's last row, sits below the
     // scroll start and would otherwise wait for a scroll before it showed)
     const near = el.getBoundingClientRect().top < innerHeight;
-    const job: Job = { el, kind, delay: num(el.dataset.delay, 0), radius: 0, color: '', shift: 0, after: [], inner: null, zoom: false, near };
+    const job: Job = { el, kind, delay: num(el.dataset.delay, 0), radius: 0, shift: 0, after: [], inner: null, zoom: false, near };
     if (kind === 'clip') {
-      job.color = revealColor(el);
       job.radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
       job.inner = el.querySelector<HTMLElement>('img, video');
       job.zoom = !!job.inner && !job.inner.hasAttribute('data-parallax');
@@ -186,17 +174,17 @@ export function initReveals(root: ParentNode = document) {
     el.style.opacity = '0';
     el.style.visibility = 'hidden';
   };
-  const clipFrom = (j: Job) => (j.kind === 'clip' ? `inset(22% 26% 22% 26% round ${j.radius * 2.5}px)` : 'inset(-3px 100% -3px -3px round 999px)');
+  // (a picture is never clipped away altogether: the browser would not load a lazy one then)
+  // (the pictures' clips are written the way the browser gives them back, three values and no empty
+  // radius: told apart from what it reads, GSAP measured every one of them to convert its units)
+  const clip = (j: Job, top: number) => `inset(${top}% 0% 0%${j.radius ? ` round ${j.radius}px` : ''})`;
+  const clipFrom = (j: Job) => (j.kind === 'clip' ? clip(j, 88) : 'inset(-3px 100% -3px -3px round 999px)');
   jobs.forEach((j) => {
     const { el, inner } = j;
     if (j.kind === 'clip') {
-      el.style.backgroundColor = j.color;
       el.style.clipPath = clipFrom(j);
-      if (inner) {
-        inner.style.opacity = '0';
-        inner.style.filter = 'blur(14px)';
-        if (j.zoom) inner.style.transform = 'scale(1.28)';
-      }
+      el.style.opacity = '0';
+      if (inner && j.zoom) inner.style.transform = 'translateY(14%) scale(1.22)';
     } else if (j.kind === 'grow') {
       el.style.clipPath = clipFrom(j);
       hide(el);
@@ -213,22 +201,20 @@ export function initReveals(root: ParentNode = document) {
     const st = j.near ? undefined : { trigger: el, start: 'top 92%', once: true };
     const from = clipFrom(j);
     if (j.kind === 'clip') {
-      // Media frames: a small rounded block of colour in the middle of the frame opens out to
-      // fill it, and the picture comes into focus on top of it, settling from a soft zoom.
-      // The colour is the project's own accent when there is one, else the next palette colour.
+      // Pictures are pulled up from their bottom edge, like the strips of the home page's work
+      // section, and settle from a soft zoom.
       const tl = gsap.timeline({
         delay,
         scrollTrigger: st,
         onComplete: () => {
-          gsap.set(el, { clearProps: 'clipPath,backgroundColor' });
-          if (inner) gsap.set(inner, { clearProps: zoom ? 'opacity,filter,transform' : 'opacity,filter' });
+          gsap.set(el, { clearProps: 'clipPath,opacity' });
+          // (by hand: to clear a transform, GSAP lays the page out; it knows this one as back at 0)
+          if (inner && zoom) ['transform', 'translate', 'rotate', 'scale'].forEach((p) => inner.style.removeProperty(p));
         },
       });
-      tl.fromTo(el, { clipPath: from }, { clipPath: `inset(0% 0% 0% 0% round ${j.radius}px)`, duration: 1.1, ease: 'expo.inOut', ...later }, 0);
-      if (inner) {
-        tl.fromTo(inner, { opacity: 0, filter: 'blur(14px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.8, ease: 'power2.out', ...later }, 0.38);
-        if (zoom) tl.fromTo(inner, { scale: 1.28 }, { scale: 1, duration: 1.6, ease: 'expo.out', ...later }, 0.22);
-      }
+      tl.fromTo(el, { clipPath: from }, { clipPath: clip(j, 0), duration: 1.25, ease: 'expo.out', ...later }, 0);
+      tl.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: 'power1.out', ...later }, 0);
+      if (inner && zoom) tl.fromTo(inner, { scale: 1.22, yPercent: 14 }, { scale: 1, yPercent: 0, duration: 1.6, ease: 'expo.out', ...later }, 0);
       reveals.set(el, tl);
     } else if (j.kind === 'grow') {
       // Something set between words (the inner pages' title capsule): the words around it first
