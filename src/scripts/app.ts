@@ -83,8 +83,13 @@ function start() {
   initRipple();
   initStretch();
   initImages();
-  // start states are set: show the page
-  document.documentElement.classList.add('is-ready');
+  // start states are set: show the page (where rings open it, once they run over it, lines.ts; if they
+  // take too long to start it does not wait)
+  const { classList } = document.documentElement;
+  classList.add('is-ready');
+  const open = () => classList.remove('is-opening');
+  if (document.querySelector('[data-opens]')) setTimeout(open, 1600);
+  else open();
   ScrollTrigger.refresh();
   measuredHeight = document.documentElement.scrollHeight;
   // the intro leaves once what the page shows first is there: on most pages lines.ts says so (on the

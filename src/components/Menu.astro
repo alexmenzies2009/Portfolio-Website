@@ -1,7 +1,8 @@
 ---
 // The menu: a black sheet that rings draw over the page, out from the menu button, with the links on
 // it in giant letters. The one the pointer is on swells, and a wave runs out from it that leaves a
-// picture of its page behind, drawn in rings too (src/scripts/menu.ts).
+// picture of its page behind, drawn in rings too (src/scripts/menu.ts). The one to the page this is is
+// plain white.
 import { getImage } from 'astro:assets';
 import { getWork } from '../lib/work';
 import { nav, socials, site, about, playground, stack } from '../data/site';
@@ -93,6 +94,10 @@ const here = Astro.url.pathname.replace(/\/$/, '');
     color: transparent;
     transition: none;
   }
+  /* (without the rings: the others are dim) */
+  .menu:not(.is-live) .menu__list:has([aria-current]) .menu__link:not([aria-current]) .menu__word {
+    color: #6b6863;
+  }
 
   .menu__nav {
     align-self: center;
@@ -137,8 +142,11 @@ const here = Astro.url.pathname.replace(/\/$/, '');
       opacity: 1;
       transform: none;
     }
-    .menu:not(.is-live) .menu__list:has(.menu__link:hover) .menu__link:not(:hover) .menu__word {
+    .menu:not(.is-live) .menu__list:has(.menu__link:hover) .menu__link:not(:hover, [aria-current]) .menu__word {
       color: #2b2b2d;
+    }
+    .menu:not(.is-live) .menu__list .menu__link:is(:hover, [aria-current]) .menu__word {
+      color: var(--fg);
     }
     .menu:not(.is-live) .menu__link:hover .menu__word {
       animation: plates 0.8s var(--ease-out);

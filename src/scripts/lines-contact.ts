@@ -86,7 +86,7 @@ export function initContact() {
       {
         tone: TONE,
         uniforms: ['uWords', 'uSize', 'uLit'],
-        fade: [160, 160],
+        fade: [160, 110],
         grow: [1.08, 0.84, 0.04, -0.12],
         rain: [6, 9],
         fresh({ gl, at, texture }) {

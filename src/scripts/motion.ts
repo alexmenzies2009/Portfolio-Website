@@ -13,6 +13,7 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { SplitText } from 'gsap/SplitText';
 import Lenis from 'lenis';
+import { onceOpen, passes } from './opening';
 
 gsap.registerPlugin(ScrollTrigger, SplitText);
 
@@ -462,7 +463,8 @@ export function initCounters() {
     if (!Number.isFinite(end)) return;
     const state = { value: 0 };
     el.textContent = '0';
-    gsap.to(state, { value: end, duration: 1.8, ease: 'expo.out', scrollTrigger: { trigger: el, start: 'top 90%', once: true }, onUpdate: () => (el.textContent = String(Math.round(state.value))) });
+    // (those on the first screen, once the line the page opens with has gone past them)
+    onceOpen(() => gsap.to(state, { value: end, duration: 1.8, ease: 'expo.out', delay: passes(el), scrollTrigger: { trigger: el, start: 'top 90%', once: true }, onUpdate: () => (el.textContent = String(Math.round(state.value))) }));
   });
 }
 

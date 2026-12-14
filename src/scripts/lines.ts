@@ -1,6 +1,7 @@
 // The top of every page (LinesHero.astro on the home page, LinesHead.astro on the others): rings run
 // out from the logo (engrave.ts) and draw what there is to see: a title across the bottom, in letters
-// as large as fit, and perhaps a picture.
+// as large as fit, and perhaps a picture. Where the top is not a whole screen (data-opens) they run on
+// over the rest of it, going from page to page: what is there comes to light as they pass.
 //
 // A stage ([data-lines]) has a title ([data-lines-name]) and pictures (data-shows):
 // - On the home page Alex's portrait first; every few seconds a wave runs out from the logo and
@@ -15,6 +16,7 @@
 //   (/work-v1/<project>/).
 // No WebGL: the first picture and the title in plain type (`is-plain`).
 import { gsap, reduced, finePointer } from './motion';
+import { setsOut } from './opening';
 import { clamp, compose, engrave, fontsReady, hang, logoSpot, near, setLine, PICTURES, PICTURE_UNIFORMS, type Box, type Engraving } from './engrave';
 
 /** how long each picture stays (seconds): the first one, the others */
@@ -97,7 +99,10 @@ async function stage(root: HTMLElement, later: boolean) {
 
   /** no WebGL: the first picture, and the title in plain type */
   const plain = () => {
-    if (!later) intro?.ready();
+    if (!later) {
+      intro?.ready();
+      html.classList.remove('is-opening');
+    }
     if (root.classList.contains('is-plain')) return;
     root.classList.remove('is-live');
     root.classList.add('is-plain');
@@ -301,6 +306,12 @@ async function stage(root: HTMLElement, later: boolean) {
 
   if (reduced || intro) e.state.drawn = 1e6;
   titles[0].text = root.dataset.title || titles[0].text; // (it may have been given another one by now)
+  // (not if the page did not wait for it)
+  const over = root.hasAttribute('data-opens') && html.classList.contains('is-opening');
+  if (over) {
+    e.spread(true, root.querySelector<HTMLElement>('[data-lines-base]')?.offsetTop ?? root.clientHeight);
+    root.classList.add('is-over');
+  }
   e.start();
   started = true;
   if (links.length) caption(0);
@@ -317,13 +328,24 @@ async function stage(root: HTMLElement, later: boolean) {
     return;
   }
   // the rings run out from the logo
+  const far = Math.hypot(e.vw, e.high) + 700, time = pic ? 1.7 : 2;
   gsap.to(e.state, {
-    drawn: Math.hypot(e.vw, e.vh) + 700,
-    duration: pic ? 1.7 : 2,
+    drawn: far,
+    duration: time,
     delay: 0.1,
     ease: 'sine.inOut',
+    onStart: () => {
+      if (!over) return;
+      // (from here on only what is drawn hides the page)
+      setsOut(e.mid.x, e.mid.y + e.top - e.scroll, (px) => (time * Math.acos(1 - 2 * Math.min(1, px / far))) / Math.PI);
+      html.classList.remove('is-opening');
+    },
     onComplete: () => {
       e.state.drawn = 1e6;
+      if (over) {
+        root.classList.remove('is-over');
+        e.spread(false);
+      }
       loadAll();
     },
   });

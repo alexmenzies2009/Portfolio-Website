@@ -82,18 +82,23 @@ const share = image ? (await getImage({ src: image, width: 1200, height: 630, fi
       (function () {
         var d = document.documentElement;
         d.classList.add('js');
-        // The intro plays whenever someone arrives at the site or reloads a page,
-        // but not when moving between pages inside it.
+        // The intro plays whenever someone arrives at the site or reloads a page, but not when moving
+        // between pages inside it: there the rings at the top of a page open it (src/scripts/lines.ts;
+        // not when going back, the page is simply there again).
         try {
           var nav = performance.getEntriesByType('navigation')[0];
           var type = nav ? nav.type : 'navigate';
           var internal = document.referrer.indexOf(location.origin) === 0;
           var arriving = type === 'reload' || (type === 'navigate' && !internal);
-          if (arriving && !matchMedia('(prefers-reduced-motion: reduce)').matches) d.classList.add('is-loading');
+          if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            if (arriving) d.classList.add('is-loading');
+            else if (type === 'navigate') d.classList.add('is-opening');
+          }
         } catch (err) {}
         // never leave content hidden if the main script fails to load
         setTimeout(function () {
           d.classList.add('is-ready');
+          d.classList.remove('is-opening');
         }, 4000);
         setTimeout(function () {
           d.classList.remove('is-loading');

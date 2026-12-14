@@ -5,11 +5,14 @@
 // comes onto it a ring runs out through it, as on the site's other pictures (ripple.ts); a click on it
 // opens the viewer, one on a spine opens that.
 //
-// On narrow screens the text comes first and the pictures lie on top of each other, in rows.
+// On narrow screens the text comes first and the pictures lie on top of each other, in rows. There the
+// open one gets up to as high as the shelf is wide (an upright one higher), and the others are thin: the
+// picture fills that, and slides along as the page is scrolled on, until all of it has been seen.
 // The strips are drawn by bands.ts; the real links and buttons lie over them and move along (only
 // transforms). Without WebGL or with reduced motion it is a plain page (is-plain).
 import { gsap, lenis, reduced, finePointer } from './motion';
 import { makeBands } from './bands';
+import { onceOpen, passes } from './opening';
 import { whenStarted } from './stretch';
 
 /** the spring the sides move on */
@@ -57,6 +60,8 @@ function run(root: HTMLElement): boolean {
     inner: el?.querySelector<HTMLElement>('[data-strip-open]') ?? null,
     name: el?.querySelector<HTMLElement>('[data-strip-name]') ?? null,
     frame: el?.querySelector('iframe') ?? null,
+    /** in rows: which part of it is seen (-1: its left, or its top, to 1: its right, or its bottom) */
+    pan: -1,
     warm: 0,
     said: -1,
     named: -1,
@@ -70,8 +75,8 @@ function run(root: HTMLElement): boolean {
   /* ---------- sizes ---------- */
   const narrow = matchMedia('(max-width: 760px), (max-aspect-ratio: 4/5)');
   let W = 1, H = 1, rows = false, gap = 8, thin = 60, wide = 500;
-  let top = 0, range = 1; // the track on the page, and how far it scrolls
-  let along = 1, across = 1;
+  let top = 0, range = 1; // where on the page the track starts, and how far it scrolls
+  let along = 1, across = 1, ahead = 0;
   /** how many strips there are, and which is the first */
   let first = 0, count = n;
   const scroll = () => (lenis ? lenis.scroll : scrollY);
@@ -82,15 +87,16 @@ function run(root: HTMLElement): boolean {
     H = Math.max(1, box.clientHeight);
     along = rows ? H : W;
     across = rows ? W : H;
+    ahead = innerHeight * 0.6;
     first = rows ? 1 : 0;
     count = n - first;
     gap = rows ? 6 : clamp(W * 0.006, 6, 10);
-    thin = rows ? clamp(H * 0.08, 38, 58) : clamp(W * 0.046, 48, 78);
+    thin = rows ? clamp(H * 0.075, 36, 58) : clamp(W * 0.046, 48, 78);
     wide = clamp(W * 0.42, 400, 660); // (as in the stylesheet)
     root.style.setProperty('--thin', `${thin.toFixed(1)}px`);
     made.size(W, H, { rows, gap, round: clamp(6 + innerWidth * 0.007, 10, 20), most: clamp(along * 0.05, 18, 64) });
     const t = track.getBoundingClientRect();
-    top = t.top + scrollY;
+    top = t.top + scrollY - (parseFloat(getComputedStyle(stage).top) || 0); // (it stays put under the site's header)
     range = Math.max(1, t.height - stage.offsetHeight);
     items.forEach((it, i) => {
       if (it.kind !== 'film' || !it.inner) return;
@@ -101,18 +107,25 @@ function run(root: HTMLElement): boolean {
     follow();
     if (up && [W, H, rows].join() !== before) settle();
   };
-  /** How much an item takes when it is open. */
+  /** How much an item takes when it is shut, while `open` is the one that is not. In rows those further from
+      it take less (not one that has a name on it). */
+  const shut = (i: number, open: number) => (rows && !items[i].name ? thin * Math.max(0.42, 0.66 ** (Math.abs(i - open) - 1)) : thin);
+  /** How much it takes when it is open. */
   const full = (i: number) => {
-    const most = along - gap * (count - 1) - thin * (count - 1);
+    let most = along - gap * (count - 1);
+    for (let k = first; k < n; k++) if (k !== i) most -= shut(k, i);
     const { kind } = items[i], { ratio } = bands[i];
     if (kind === 'text') return Math.min(wide, most);
     if (kind === 'next') return rows ? Math.min(most, W * 1.1) : most;
-    return Math.min(most, rows ? W / ratio : H * ratio);
+    if (!rows) return Math.min(most, H * ratio);
+    // (a wide one gets higher than it would be in full)
+    const own = W / ratio;
+    return Math.min(most, kind === 'film' ? own : Math.max(own, Math.min(own * 1.65, W)));
   };
   /** Where the strings want to be. */
   const want: number[] = [];
   const goal = () => {
-    const w = items.map((_, i) => (i < first ? -gap : thin));
+    const w = items.map((_, i) => (i < first ? -gap : shut(i, active)));
     w[active] = full(active);
     let spare = along - gap * (count - 1) - w.slice(first).reduce((a, b) => a + b, 0);
     if (spare > 0) {
@@ -171,17 +184,18 @@ function run(root: HTMLElement): boolean {
         }
         return;
       }
-      // a picture: shut it is as high as the shelf, open it has its own proportions
-      const own = rows ? f * band.ratio : f / band.ratio;
-      const s = it.kind === 'next' ? across : mix(across, Math.min(across, own), smooth(0.62, 1, t));
+      // a picture: shut it is as high as the shelf, open it has its own proportions (in rows it is always
+      // as wide as the shelf)
+      const s = rows || it.kind === 'next' ? across : mix(across, Math.min(across, f / band.ratio), smooth(0.62, 1, t));
       band.from = (across - s) / 2;
       band.to = band.from + s;
       const pw = rows ? Math.max(s, w * band.ratio) : Math.max(w, s * band.ratio);
       band.w = pw;
       band.h = pw / band.ratio;
       const a = l + w / 2, c = across / 2;
-      band.x = rows ? c : a;
-      band.y = rows ? a : c;
+      const pan = rows && it.kind === 'picture' ? it.pan * smooth(0.3, 1, t) : 0;
+      band.x = rows ? c - (pan * (band.w - W)) / 2 : a;
+      band.y = rows ? a - (pan * (band.h - w)) / 2 : c;
       band.colour = Math.max(smooth(0.03, 0.5, t), it.warm * 0.8);
       band.shade = it.kind === 'next' ? 1 : 0.4 * (1 - t);
       band.rush = clamp((speed[i] - speed[i + 1]) * 0.0000022, -0.005, 0.005);
@@ -229,6 +243,11 @@ function run(root: HTMLElement): boolean {
       const warm = i === hover ? 1 : 0;
       it.warm += (warm - it.warm) * (1 - Math.exp(-9 * dt));
       busy ||= Math.abs(warm - it.warm) > 0.01;
+      if (rows) {
+        const pan = seen(i);
+        it.pan += (pan - it.pan) * (1 - Math.exp(-10 * dt));
+        busy ||= Math.abs(pan - it.pan) > 0.002;
+      }
       const b = bands[i];
       if (b.tex && b.lit < 1) {
         b.lit = Math.min(1, b.lit + dt / 0.6);
@@ -262,9 +281,16 @@ function run(root: HTMLElement): boolean {
     // (one that opens under a resting pointer: the cursor is to say so)
     items[hover]?.el?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
   };
+  /** In rows: how far an item has slid along, where the page is scrolled to (the first of them starts as it
+      comes up the screen). */
+  const seen = (i: number) => {
+    const part = range / count, more = i === first ? ahead : 0;
+    return mix(-0.92, 0.92, smooth(0.08, 0.92, (scroll() - top - (i - first) * part + more) / (part + more)));
+  };
   const follow = () => {
     const p = clamp((scroll() - top) / range, 0, 1);
     const i = first + Math.min(count - 1, Math.floor(p * count));
+    if (rows) wake();
     if (i === active) return;
     active = i;
     mark();
@@ -376,8 +402,13 @@ function run(root: HTMLElement): boolean {
   place();
   whenStarted(() => {
     size();
-    up = true;
-    wake();
+    onceOpen(() => {
+      // (on arrival, behind the wave of the intro)
+      const line = passes(box) && passes(items[1].el!) * 0.8;
+      late.forEach((_, k) => (late[k] += line));
+      up = true;
+      wake();
+    });
   });
   return true;
 }

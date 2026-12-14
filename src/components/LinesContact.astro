@@ -62,9 +62,15 @@ const Heading = first ? 'h1' : 'h2';
     display: grid;
     align-content: center;
     justify-items: center;
-    min-height: 100svh;
     padding: clamp(5rem, 9vw, 9rem) var(--gutter);
     overflow: clip;
+  }
+  .ct--first {
+    min-height: 100svh;
+  }
+  /* (as much room above the letters as if they stood in the middle of the screen; the footer is close by) */
+  .ct:not(.ct--first) {
+    padding-block: max(clamp(5rem, 9vw, 9rem), (100svh - var(--u) * 0.34) / 2) clamp(2rem, 4vw, 4rem);
   }
   .ct__canvas {
     position: absolute;
@@ -155,8 +161,7 @@ const Heading = first ? 'h1' : 'h2';
   }
   @media (max-width: 640px), (max-aspect-ratio: 4 / 5) {
     .ct:not(.ct--first) {
-      min-height: 0;
-      padding-block: 6.5rem;
+      padding-block: 6.5rem 2rem;
     }
     .ct__lines--wide {
       display: none;

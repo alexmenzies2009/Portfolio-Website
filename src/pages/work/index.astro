@@ -1,7 +1,7 @@
 ---
-// All projects: their number, drawn huge at the top (a filter sends a wave through it that leaves its
-// own name behind), and the covers in rows, big ones and small ones in turn, each in its own
-// proportions; they stretch open like the strips on the home page (src/scripts/stretch.ts). Or as a list
+// All projects: a title drawn huge at the top (a filter sends a wave through it that leaves its own name
+// behind), and the covers in rows, big ones and small ones in turn, each in its own proportions; they
+// stretch open like the strips on the home page (src/scripts/stretch.ts). Or as a list
 // of names, with the cover of the one under the pointer behind it (src/scripts/stretch-list.ts).
 import { Image } from 'astro:assets';
 import { getWork } from '../../lib/work';
@@ -20,7 +20,7 @@ const shape = ({ width, height }: { width: number; height: number }) => Math.min
 ---
 
 <Base title="Work" description={site.allWorkIntro}>
-  <LinesHead title={`${work.length} projects`} label="Work" size="short">
+  <LinesHead title="All projects" size="short">
     <p class="lh__lead wk__lead">{site.allWorkIntro}</p>
     <span class="mono">Scroll ↓</span>
   </LinesHead>
@@ -30,7 +30,7 @@ const shape = ({ width, height }: { width: number; height: number }) => Math.min
     <div class="wk__bar">
       <div class="wk__filters" role="group" aria-label="Filter projects">
         {[{ key: 'all', label: 'All', n: work.length }, ...FILTERS.map((f) => ({ key: f, label: f, n: count(f) }))].map(({ key, label, n }) => (
-          <button class="wk__word" type="button" data-filter={key} data-title={key === 'all' ? `${n} projects` : `${n} ${label}`} aria-pressed={key === 'all' ? 'true' : 'false'}>
+          <button class="wk__word" type="button" data-filter={key} data-title={`${label} projects`} aria-pressed={key === 'all' ? 'true' : 'false'}>
             <span>{label}</span>
             <span class="wk__n mono">{n}</span>
           </button>

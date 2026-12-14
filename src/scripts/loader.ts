@@ -9,6 +9,7 @@
 // the page starts first and the zoom comes after: a page measured while it is scaled would keep the
 // wrong sizes (fitted type, scroll positions) after the zoom ends.
 import { lockScroll } from './motion';
+import { setsOut } from './opening';
 
 declare global {
   interface Window {
@@ -94,7 +95,15 @@ export function runLoader(start: (started: () => void) => void, done: () => void
   const own = window.intro;
   Promise.all([fonts, wait((own ? OWN : PLAYED) - performance.now())]).then(() => {
     if (finished) return;
-    if (own) return begin(() => Promise.race([own.isReady, wait(OWN_WAIT)]).then(() => !finished && own.leave(finish)));
+    if (own) {
+      // its wave sets out (as in intro.js: how far it gets, how long that takes, and how it picks up speed)
+      const opens = () => {
+        const far = Math.hypot(innerWidth, innerHeight) / 2 + 190 * Math.max(0.6, Math.sqrt(innerWidth * innerHeight) / 1140);
+        setsOut(innerWidth / 2, innerHeight / 2, (px) => 0.03 + 1.35 * Math.min(1, px / far) ** (1 / 1.35));
+        finish();
+      };
+      return begin(() => Promise.race([own.isReady, wait(OWN_WAIT)]).then(() => !finished && own.leave(opens)));
+    }
     // the window opens a while after the page starts, so what the page measures straight after
     // starting (once its fonts report in, say) is measured unscaled
     begin(() => setTimeout(() => requestAnimationFrame(leave), HEAD_START));

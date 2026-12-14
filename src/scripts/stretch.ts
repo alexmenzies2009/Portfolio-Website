@@ -4,13 +4,15 @@
 // `stretch` (rows): pictures in rows of one height. They come as spines, thin and grey like books on a
 // shelf, here and there along the row, and stretch out over all of it, in no particular order; the one
 // under the pointer swells and its neighbours make room. The sides of a picture are strings: they lag
-// behind as they move, swing to a stop, and give when the pointer crosses them. The work page's grid,
-// the Playground's pieces, the services' projects.
+// behind as they move, swing to a stop, and give when the pointer crosses them. While a page opens they
+// wait for the line that runs over it (opening.ts). The work page's grid, the Playground's pieces, the
+// services' projects.
 //
 // How it works: every picture keeps its place in the layout. What is seen of it is cut out of it
 // (clip-path, along two bent sides) and moved along (transform). Once a row lies still the way it was
 // laid out, all of that is taken off again; nothing runs while nothing moves.
 import { gsap, lenis, reduced, finePointer } from './motion';
+import { onceOpen, passes } from './opening';
 import { wave } from './ripple';
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -228,6 +230,7 @@ export function stretch(root: HTMLElement, options: Partial<Options> = {}) {
       if (row.folded) p.wait = 0;
       else if (p.wait > 0) {
         p.wait -= dt;
+        if (p.wait <= 0) p.el.classList.remove('is-folded');
         return void (busy = true);
       }
       const out = row.folded ? 0 : 1, open = i === row.on ? 1 : 0;
@@ -282,10 +285,12 @@ export function stretch(root: HTMLElement, options: Partial<Options> = {}) {
   const unfold = (row: Row) => {
     if (!row.folded) return;
     row.folded = false;
+    const line = row.pics.map((p) => passes(p.el)); // (the one a page opens with goes past it first)
     const order = row.pics.map((_, i) => ({ i, by: o.random ? Math.random() : i })).sort((a, b) => a.by - b.by);
     order.forEach(({ i }, turn) => {
-      row.pics[i].wait = turn * o.stagger * (o.random ? 0.7 + 1.1 * Math.random() : 1);
-      row.pics[i].el.classList.remove('is-folded');
+      const p = row.pics[i];
+      p.wait = line[i] + turn * o.stagger * (o.random ? 0.7 + 1.1 * Math.random() : 1);
+      if (!p.wait) p.el.classList.remove('is-folded');
     });
     wake(row);
   };
@@ -305,7 +310,7 @@ export function stretch(root: HTMLElement, options: Partial<Options> = {}) {
         if (!e.isIntersecting) return;
         watch.unobserve(e.target);
         const row = rows.find((r) => r.pics[0].el === e.target);
-        if (row) unfold(row);
+        if (row) onceOpen(() => rows.includes(row) && unfold(row));
       }),
     { rootMargin: '0px 0px -9% 0px' },
   );

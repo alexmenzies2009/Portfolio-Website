@@ -1,6 +1,7 @@
 // The menu (Menu.astro). Rings run out from the menu button and draw a black sheet over the page, with
 // the links on it in giant letters (engrave.ts). The link the pointer is on swells until its lines
-// touch, the others thin out, and a wave runs out from it and leaves a picture of its page behind.
+// touch, the others thin out, and a wave runs out from it and leaves a picture of its page behind. The
+// link to the page this is has no lines at all: it is plain white.
 // Closed, the sheet dissolves the way the intro does, from the button outwards.
 // Until that is ready, and without WebGL, the sheet opens as a circle, with the links in plain type;
 // with reduced motion it is simply there.
@@ -16,6 +17,9 @@ const TONE = `${PICTURES}
 uniform sampler2D uWords;  // the links' letters
 uniform vec2 uRows;        // where the first of them starts, and from one to the next
 uniform float uThick[5];   // how thick the lines of each are
+uniform int uHere;         // the link to the page this is (-1: none)
+
+int row(float y) { return clamp(int((y - uRows.x) / uRows.y), 0, 4); }
 
 vec4 tone(vec2 s, vec2 p, float seen) {
   vec2 at = s / uView;
@@ -24,7 +28,8 @@ vec4 tone(vec2 s, vec2 p, float seen) {
   a.a *= (1. - .9 * smoothstep(.0, .3, textureLod(uWords, at, 5.).r)) * smoothstep(0., 110., uView.y - p.y);
   if (uView.x < uView.y) a.a *= 1. - smoothstep(uRows.x - 90., uRows.x + 10., s.y);
   float word = textureLod(uWords, at, 0.).r;
-  float thick = uThick[clamp(int((s.y - uRows.x) / uRows.y), 0, 4)];
+  float thick = row(s.y) == uHere ? 0. : uThick[row(s.y)];
+  if (row(p.y) == uHere) firm = textureLod(uWords, p / uView, 0.).r;
   whole = smoothstep(.95, 1.1, thick) * word;
   cover = word;
   return vec4(mix(a.rgb, plain(), word), mix(a.a, thick, word));
@@ -38,6 +43,7 @@ export function initMenu() {
   if (!menu || !btn || !canvas) return;
   const label = btn.querySelector<HTMLElement>('[data-menu-label]');
   const links = [...menu.querySelectorAll<HTMLAnchorElement>('[data-menu-link]')];
+  const here = links.findIndex((a) => a.hasAttribute('aria-current'));
   const shows = links.map((a) => JSON.parse(a.dataset.menuLink!) as { src: string; at: [number, number, number] });
   const fades = menu.querySelectorAll<HTMLElement>('[data-menu-fade]');
   const outside = [document.getElementById('main'), document.querySelector<HTMLElement>('.ftr')];
@@ -115,7 +121,7 @@ export function initMenu() {
       canvas,
       {
         tone: TONE,
-        uniforms: [...PICTURE_UNIFORMS, 'uWords', 'uRows', 'uThick'],
+        uniforms: [...PICTURE_UNIFORMS, 'uWords', 'uRows', 'uThick', 'uHere'],
         clear: [70, 170],
         fade: [0, 120],
         still: true,
@@ -123,6 +129,7 @@ export function initMenu() {
         fresh({ gl, at, texture }) {
           words = texture(1);
           gl.uniform1i(at('uWords'), 1);
+          gl.uniform1i(at('uHere'), here);
           gl.uniform1f(at('uFrame'), 0.2);
           album?.fresh();
         },

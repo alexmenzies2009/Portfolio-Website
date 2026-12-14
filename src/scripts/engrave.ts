@@ -11,6 +11,8 @@
 //   as slopes: how far the lines are pushed aside. Nothing of it runs while the water is still.
 // - Nothing is drawn while the stage is off screen, or while the menu covers it. With reduced motion
 //   it is drawn once, still.
+// - While a page opens, the top of it can be spread out over the whole screen (`spread`): the rings run on
+//   over the rest of the page, which is black until they have got there.
 // lines.ts (the top of every page, and the next project), lines-about.ts (whose water lies still),
 // lines-contact.ts and menu.ts use it.
 import { gsap, reduced, lenis, finePointer } from './motion';
@@ -41,6 +43,8 @@ ${sheet ? '#define SHEET' : ''}
 precision highp float;
 out vec4 o;
 uniform vec2 uView;        // the stage, in CSS px
+uniform float uHigh;       // how far down it is drawn (its height; spread out, the screen's)
+uniform float uPage;       // spread out: from here on down it hides the page, until the rings get there
 uniform vec2 uMid;         // the middle of the rings
 uniform vec2 uClear;       // around it: up to here no faint lines, from there on all of them
 uniform vec2 uFade;        // how far from the top and the bottom edge the faint lines fade
@@ -66,6 +70,7 @@ float ends = 1.;              // how near the stage's top or bottom edge this is
 float apart = 0.;             // how far the plates have parted: 1 is a third of the way to the next ring
 float whole = 0., cover = 0.; // how far the lines have run together here, and what they cover then
 vec4 shown = vec4(0.);        // a picture itself, where it is to be seen instead of its lines (premultiplied)
+float firm = 0.;              // plain type, whatever moves
 
 vec3 plain() { return mix(WHITE, BLACK, uLight); }
 
@@ -109,10 +114,11 @@ vec4 print(vec3 c, vec3 ink) {
 }
 
 void main() {
-  vec2 p = vec2(gl_FragCoord.x, uView.y * uDpr - gl_FragCoord.y) / uDpr;
+  vec2 p = vec2(gl_FragCoord.x, uHigh * uDpr - gl_FragCoord.y) / uDpr;
   float from = length(p - uMid);
   float since = uDrawn - from; // how far the edge of what is drawn has gone past here
-  if (since < 0.) { o = vec4(0.); return; }
+  float veil = p.y > uPage ? 1. - smoothstep(6., 110., since) : 0.;
+  if (since < 0.) { o = vec4(vec3(.0353, .0353, .0392) * veil, veil); return; }
   float ahead = uGone < 0. ? 1e6 : from - uGone; // how far ahead of what dissolves the sheet this is
   if (ahead < -190.) { o = vec4(0.); return; }
 
@@ -168,6 +174,9 @@ void main() {
   // the picture itself, wherever nothing moves
   shown *= (1. - smoothstep(.08, .5, apart)) * smoothstep(160., 640., since);
   o = o * (1. - shown.a) + shown;
+  o = mix(o, vec4(plain(), 1.), firm * smoothstep(0., 140., since));
+  o *= clamp(since * uDpr, 0., 1.);
+  o += vec4(vec3(.0353, .0353, .0392), 1.) * veil * (1. - o.a);
 
 #ifdef SHEET
   // a sheet lies under it all. It dissolves the way the intro does: behind a wave it breaks up into
@@ -183,7 +192,7 @@ void main() {
 #endif
 }`;
 
-const UNIFORMS = ['uView', 'uMid', 'uClear', 'uFade', 'uGrow', 'uWave', 'uGrid', 'uDpr', 'uTime', 'uLight', 'uGap', 'uTurn', 'uDrawn', 'uStir', 'uBand', 'uGone', 'uWater'];
+const UNIFORMS = ['uView', 'uHigh', 'uPage', 'uMid', 'uClear', 'uFade', 'uGrow', 'uWave', 'uGrid', 'uDpr', 'uTime', 'uLight', 'uGap', 'uTurn', 'uDrawn', 'uStir', 'uBand', 'uGone', 'uWater'];
 
 /* ---------- pictures: one on show, and one a wave is bringing in ---------- */
 /** Their GLSL, for a stage's `tone`: `pictures(s, seen)` is the colour of their lines, and how thick
@@ -351,12 +360,12 @@ export function compose(ctx: CanvasRenderingContext2D, text: string, w: number, 
       share(to, [...lines, line]);
     }
   };
-  const shapes = new Map<string, { narrow: number; normal: number; wide: number }>();
+  const shapes = new Map<string, { narrow: number; normal: number; wide: number; widest: number }>();
   const shape = (line: string) => {
     const known = shapes.get(line);
     if (known) return known;
-    const [narrow, normal, wide] = [FONTS[0], FONTS[2], FONTS[3]].map((font) => gauge(ctx, font, line)).map((g) => g.width / g.cap);
-    const all = { narrow, normal, wide };
+    const [narrow, normal, wide, widest] = [FONTS[0], FONTS[2], FONTS[3], FONTS[4]].map((font) => gauge(ctx, font, line)).map((g) => g.width / g.cap);
+    const all = { narrow, normal, wide, widest };
     shapes.set(line, all);
     return all;
   };
@@ -374,6 +383,24 @@ export function compose(ctx: CanvasRenderingContext2D, text: string, w: number, 
       const long = lines.map(shape).reduce((a, b) => (b.normal > a.normal ? b : a));
       const stretch = each * long.wide * 1.06 < w ? 1 : w / (each * long.normal);
       set = lines.map((l) => ({ text: l, h: each, w: each * shape(l).normal * stretch }));
+    }
+    // a short line and a long one ("All projects"): rather than one of them twice as high as the other, or
+    // half as wide, both as wide as the box, in letters as wide as it takes, and as high as one another
+    // as far as that goes
+    const apart = (side: 'w' | 'h') => Math.max(...set.map((l) => l[side])) / Math.min(...set.map((l) => l[side]));
+    if (lines.length > 1 && (apart('h') > 1.95 || apart('w') > 1.7)) {
+      const least = lines.map((l) => w / (shape(l).widest * 1.2));
+      const all = (of: number[]) => of.reduce((a, b) => a + b, 0);
+      if (all(least) <= room) {
+        const heights = (t: number) => lines.map((_, i) => Math.max(least[i], Math.min(high[i], t)));
+        let low = 0, top = room;
+        for (let n = 0; n < 24; n++) {
+          const t = (low + top) / 2;
+          if (all(heights(t)) > room) top = t;
+          else low = t;
+        }
+        set = heights(low).map((v, i) => ({ text: lines[i], h: v, w }));
+      }
     }
     const covers = set.reduce((sum, l) => sum + l.w * l.h, 0) * (1 - 0.05 * lines.length);
     if (covers <= score) return;
@@ -444,6 +471,8 @@ export interface Engraving {
   vw: number;
   vh: number;
   top: number;
+  /** how far down it is drawn: its height, or (spread out) the screen's */
+  high: number;
   /** the screen's height, and how far the page is scrolled */
   screen: number;
   scroll: number;
@@ -465,6 +494,9 @@ export interface Engraving {
   run(x: number, y: number, done?: () => void, time?: number, pickup?: number): boolean;
   draw(): void;
   size(): void;
+  /** For the opening it is spread out over the whole screen: the rings run on over the rest of the page,
+      which is hidden until they get there (from so far down on). Or not any more. */
+  spread(on: boolean, from?: number): void;
   /** From here on it is drawn whenever it is on screen. */
   start(): void;
 }
@@ -483,6 +515,7 @@ export async function engrave(root: HTMLElement, canvas: HTMLCanvasElement, spec
     vw: 1,
     vh: 1,
     top: 0,
+    high: 1,
     screen: 1,
     scroll: scrollY,
     dpr: 1,
@@ -497,6 +530,7 @@ export async function engrave(root: HTMLElement, canvas: HTMLCanvasElement, spec
     run,
     draw,
     size,
+    spread,
     start,
   };
 
@@ -551,17 +585,41 @@ export async function engrave(root: HTMLElement, canvas: HTMLCanvasElement, spec
     e.vw = Math.max(1, root.clientWidth);
     e.vh = Math.max(1, root.clientHeight);
     e.screen = html.clientHeight;
-    e.dpr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(4.6e6 / (e.vw * e.vh)));
-    canvas.width = Math.round(e.vw * e.dpr);
-    canvas.height = Math.round(e.vh * e.dpr);
-    gl.viewport(0, 0, canvas.width, canvas.height);
     find();
+    reach();
+    e.dpr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(4.6e6 / (e.vw * e.high)));
+    fit();
     spec.size(e);
     sizeWater();
     gl.uniform2f(u.uView, e.vw, e.vh);
     gl.uniform1f(u.uDpr, e.dpr);
     gl.uniform1f(u.uGap, clamp(Math.sqrt(e.vw * e.screen) * 0.0049, 4.6, 8));
     gl.uniform1f(u.uBand, 56 + e.vw * 0.018);
+  }
+
+  let wide = false, page = 1e6; // it is spread out; from where on it hides the page
+  /** (a phone's screen gets higher as its bars slide away) */
+  const reach = () => (e.high = wide ? Math.max(e.vh, e.screen + (finePointer ? 0 : 120) - e.top) : e.vh);
+  /** The canvas, as high as what is drawn. */
+  function fit() {
+    canvas.width = Math.round(e.vw * e.dpr);
+    canvas.height = Math.round(e.high * e.dpr);
+    canvas.style.height = wide ? `${e.high}px` : '';
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.uniform1f(u.uHigh, e.high);
+    gl.uniform1f(u.uPage, wide ? page : 1e6);
+  }
+  function spread(on: boolean, from = 0) {
+    if (wide === on) return;
+    wide = on;
+    page = from;
+    if (!on) {
+      // (everything keeps the sharpness it has been painted in)
+      reach();
+      fit();
+      draw();
+    }
+    go(seen || wide);
   }
 
   /* ---------- the water ---------- */
@@ -640,8 +698,8 @@ export async function engrave(root: HTMLElement, canvas: HTMLCanvasElement, spec
     if (!reduced) {
       // only what is on screen, and what the page may scroll to before the next frame
       const spare = e.screen * (finePointer ? 0.15 : 0.5);
-      const from = clamp(e.scroll - e.top - spare, 0, e.vh), to = clamp(e.scroll - e.top + e.screen + spare, 0, e.vh);
-      gl.scissor(0, Math.floor((e.vh - to) * e.dpr), canvas.width, Math.ceil((to - from) * e.dpr) + 1);
+      const from = clamp(e.scroll - e.top - spare, 0, e.high), to = clamp(e.scroll - e.top + e.screen + spare, 0, e.high);
+      gl.scissor(0, Math.floor((e.high - to) * e.dpr), canvas.width, Math.ceil((to - from) * e.dpr) + 1);
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
@@ -731,7 +789,7 @@ export async function engrave(root: HTMLElement, canvas: HTMLCanvasElement, spec
     spec.frame?.(e, dt);
     draw();
   };
-  let going = false;
+  let seen = false, going = false; // it is on screen; it is being drawn
   const go = (on: boolean) => {
     if (on === going) return;
     going = on;
@@ -755,8 +813,9 @@ export async function engrave(root: HTMLElement, canvas: HTMLCanvasElement, spec
       return;
     }
     new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) find();
-      go(entry.isIntersecting);
+      seen = entry.isIntersecting;
+      if (seen) find();
+      go(seen || wide);
     }).observe(root);
     if (!spec.still) listen();
   }

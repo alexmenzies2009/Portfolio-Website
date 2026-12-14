@@ -446,9 +446,19 @@ const strips = 1 + pictures.length + (embed ? 1 : 0) + 1;
     }
   }
   @media (max-width: 760px), (max-aspect-ratio: 4/5) {
-    /* on top of each other: the text comes before them, a name lies along the strip */
+    /* on top of each other: the text comes right before them, a name lies along the strip */
+    .sh__head {
+      padding-bottom: 1.5rem;
+    }
+    :global(html.js) .sh:not(:global(.is-plain)) .sh__stage {
+      top: var(--header-h);
+      height: calc(100svh - var(--header-h));
+    }
+    :global(html.js) .sh:not(:global(.is-plain)) .sh__box {
+      top: 0;
+    }
     :global(html.js) .sh:not(:global(.is-plain)) .sh__track {
-      height: calc(100svh + (var(--strips) - 2) * 62svh);
+      height: calc(100svh - var(--header-h) + (var(--strips) - 1) * 62svh);
     }
     :global(html.js) .sh:not(:global(.is-plain)) .sh__head > .sh__spine {
       display: none;

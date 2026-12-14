@@ -30,14 +30,14 @@ interface Props {
 const { title, label = title.replaceAll('|', ''), size = 'full', most = 2, shows = [], round = false, photo, hung = false, next = false } = Astro.props;
 ---
 
-<section class:list={['lh', `lh--${size}`, hung && 'lh--hung', next && 'lh--next']} data-lines data-title={title} data-shows={JSON.stringify(shows)} data-round={round ? '' : undefined} data-photo={photo} data-next={next ? '' : undefined}>
+<section class:list={['lh', `lh--${size}`, hung && 'lh--hung', next && 'lh--next']} data-lines data-title={title} data-shows={JSON.stringify(shows)} data-round={round ? '' : undefined} data-photo={photo} data-next={next ? '' : undefined} data-opens={size === 'short' ? '' : undefined}>
   {!next && <h1 class="sr-only">{label}</h1>}
   {photo && <noscript><img class="ln__photo" src={photo} alt="" /></noscript>}
   <canvas class="lh__canvas" data-lines-canvas aria-hidden="true"></canvas>
   {hung && <div class="lh__hang"><slot name="picture" /></div>}
   {/* the script draws the title in this box; without it, this is the title */}
   <p class="lh__name" data-lines-name={most} aria-hidden="true" style={`--len:${title.length}`}>{title.replaceAll('|', '')}</p>
-  <div class="lh__base wrap"><slot /></div>
+  <div class="lh__base wrap" data-lines-base><slot /></div>
   <slot name="over" />
 </section>
 
@@ -71,6 +71,28 @@ const { title, label = title.replaceAll('|', ''), size = 'full', most = 2, shows
     z-index: -1;
     width: 100%;
     height: 100%;
+    pointer-events: none;
+  }
+  /* the opening: the rings run on over the whole screen (lines.ts, whose canvas is as high as that for
+     the moment), and what is under the title comes to light as they pass. It is black until they start. */
+  :global(html.is-opening) .lh[data-opens],
+  .lh:global(.is-over) {
+    z-index: 80;
+    overflow: visible;
+  }
+  :global(html.is-opening) .lh[data-opens]::after {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: -2;
+    height: 100vh;
+    background: var(--bg);
+    pointer-events: none;
+  }
+  :global(html.is-opening) .lh[data-opens] .lh__base,
+  .lh:global(.is-over) .lh__base {
+    position: relative;
+    z-index: -2;
   }
   .lh__name {
     grid-row: 2;
@@ -115,12 +137,12 @@ const { title, label = title.replaceAll('|', ''), size = 'full', most = 2, shows
     grid-column: -2 / -1;
     justify-self: end;
   }
-  /* it comes as the rings get there (under the intro it is there already; not a data-reveal: the
+  /* it comes as the rings get there, also where they do not run on over the page (not a data-reveal: the
      first time the browser fades text as a layer it may stall, right in the opening) */
   .lh__base > :global(*) {
     transition: color 0.9s var(--ease-out) 0.55s;
   }
-  :global(html.js:not(.is-ready)) .lh__base > :global(*) {
+  :global(html.js:not(.is-ready, .is-opening)) .lh__base > :global(*) {
     color: transparent;
     transition: none;
   }
