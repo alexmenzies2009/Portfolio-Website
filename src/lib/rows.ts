@@ -38,3 +38,10 @@ export function rows(shapes: number[], want: number[], most = 5, last = 1.25): {
   }
   return out;
 }
+
+/** How wide those rows make each picture, in CSS (`gap`: the variable that holds the gap between two of them). */
+export const widths = (shapes: number[], want: number[], gap: string) =>
+  rows(shapes, want).flatMap(({ from, to, full }) => shapes.slice(from, to).map((s) => `calc((100% - ${to - from - 1} * var(${gap})) * ${(s / full).toFixed(5)} - 0.02px)`));
+
+/** How high the work page's rows are to be: on a wide screen, on one under 1000px, on a phone (under 640px). */
+export const WORK_ROWS = [[0.36, 0.235], [0.5, 0.36], [0.72, 0.4]];

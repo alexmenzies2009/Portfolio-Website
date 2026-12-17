@@ -1,15 +1,19 @@
 // Strips with bent sides on a WebGL canvas, drawn the way the home page's work section does it
-// (strips.ts), for others to lay out: the faces on the Playground (faces.ts) and the project page
-// (shelf.ts).
+// (strips.ts), for others to lay out: the faces on the Playground (faces.ts), the project page
+// (shelf.ts) and the work page's grid (covers.ts).
 //
 // Between the strips are strings, from the first one's side to the last one's. Who uses this moves them
 // (`strings[k].x`) and says how each strip is to look (`bands[i]`); the strings lag behind, swing to a
-// stop and give when they are pulled, and that bends the strips' sides.
+// stop and give when they are pulled, and that bends the strips' sides. Whoever has more than one row of
+// strips on the canvas brings strings of its own (`swing`, `pluck`) and says between which of them each
+// strip is drawn (`draw(parts)`).
 
 const STRING = { k: 190, c: 5.5, lag: 0.045 };
 /** the ring that runs out through a picture: how long it takes (seconds), how broad it is, from one of
  * its lines to the next (px), as in ripple.ts */
 const RING = { time: 1.4, band: 210, gap: 5.6 };
+/** how wide the small copy of a picture is that stays when it is let go of (px, or so) */
+const SMALL = 150;
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
@@ -43,8 +47,10 @@ uniform float uRush;       // how far its red and blue part
 uniform vec2 uFade;        // how much of it fades out, at its beginning and at its end
 uniform vec4 uRing;        // where a ring runs out from (px), how far it has got, how strong it is (0: there is none)
 uniform float uDpr;
+uniform float uCrisp;      // how much larger a copy of the picture is taken than the one that would fit
 uniform sampler2D uTex;
 
+vec3 pic(vec2 uv) { return texture(uTex, uv, -uCrisp).rgb; }
 float line(float at, float thick) {
   float off = abs(fract(at) - .5) * ${RING.gap.toFixed(1)};
   return clamp((thick * ${(RING.gap / 2).toFixed(2)} - off) * uDpr + .5, 0., 1.);
@@ -67,7 +73,7 @@ void main() {
   if (uRows > .5) p = p.yx;
   vec2 uv = .5 + (p - uPic.xy) / uPic.zw;
   vec2 rush = uRows > .5 ? vec2(0., uRush) : vec2(uRush, 0.);
-  vec3 c = vec3(texture(uTex, uv + rush).r, texture(uTex, uv).g, texture(uTex, uv - rush).b);
+  vec3 c = vec3(pic(uv + rush).r, pic(uv).g, pic(uv - rush).b);
   float down = uRows > .5 ? smoothstep(.1, .9, 1. - v) : v;
   vec3 shut = vec3(dot(c, vec3(.3, .59, .11)) * .45 + .015) * mix(1., .45, uShade * down);
   // (open, the name is at its bottom; where they lie on top of each other, at its top)
@@ -80,13 +86,13 @@ void main() {
     float x = (uRing.z - from) / ${RING.band.toFixed(1)};
     if (x > 0. && x < 1.) {
       float deep = smoothstep(0., .2, x) * (1. - smoothstep(.28, 1., x)) * uRing.w;
-      vec3 pic = texture(uTex, uv - d / from * deep * 9. / uPic.zw).rgb;
-      float thick = mix(1.15, .14 + .48 * smoothstep(.02, .85, dot(pic, vec3(.3, .59, .11))), deep);
+      vec3 there = pic(uv - d / from * deep * 9. / uPic.zw);
+      float thick = mix(1.15, .14 + .48 * smoothstep(.02, .85, dot(there, vec3(.3, .59, .11))), deep);
       float at = from / ${RING.gap.toFixed(1)}, part = deep * .13;
       vec3 l = vec3(line(at - part, thick), line(at, thick), line(at + part, thick));
       float all = min(l.r, min(l.g, l.b)), any = max(l.r, max(l.g, l.b));
-      vec3 plates = (1. - (1. - l.r * vec3(.098, .827, .878)) * (1. - l.g * vec3(1., .8, .302)) * (1. - l.b * vec3(1., .478, .761))) * max(max(pic.r, max(pic.g, pic.b)), .35);
-      open = mix(plates, pic, all / max(any, .001)) * any;
+      vec3 plates = (1. - (1. - l.r * vec3(.098, .827, .878)) * (1. - l.g * vec3(1., .8, .302)) * (1. - l.b * vec3(1., .478, .761))) * max(max(there.r, max(there.g, there.b)), .35);
+      open = mix(plates, there, all / max(any, .001)) * any;
     }
   }
   if (uFade.x > 0.) cover *= smoothstep(0., uFade.x, v);
@@ -114,6 +120,8 @@ export interface Band {
   ratio: number;
   lit: number;
   tex: WebGLTexture | null;
+  /** only a small copy of it is left (`drop`) */
+  rough: boolean;
   img: HTMLImageElement | null;
 }
 
@@ -123,6 +131,36 @@ export interface Str {
   pull: number;
   v: number;
   at: number;
+}
+
+/** A strip to draw: which one, and the strings at its sides. */
+export type Part = readonly [i: number, a: Str, b: Str];
+
+/** Strings swing on (`dt` in seconds); says whether they still do. */
+export function swing(strings: Str[], dt: number, from = 0, to = strings.length) {
+  let busy = false;
+  for (let k = from; k < to; k++) {
+    const s = strings[k];
+    const speed = (s.x - s.was) / dt;
+    s.was = s.x;
+    s.v += (-(s.pull + speed * STRING.lag) * STRING.k - s.v * STRING.c) * dt;
+    s.pull += s.v * dt;
+    busy ||= Math.abs(s.pull) > 0.1 || Math.abs(s.v) > 1;
+  }
+  return busy;
+}
+/** The pointer went from one spot to another (along the row, px; `across` it, 0 to 1): the strings between
+ * (not the first and the last) are pulled along, `most` px or so. Says whether there were any. */
+export function pluck(strings: Str[], from: number, to: number, across: number, most: number) {
+  let any = false;
+  for (let k = 1; k < strings.length - 1; k++) {
+    const s = strings[k];
+    if ((from - s.x) * (to - s.x) >= 0) continue;
+    s.v += clamp((to - from) * 40, -most * 16, most * 16);
+    s.at = clamp(across, 0.15, 0.85);
+    any = true;
+  }
+  return any;
 }
 
 const contextOf = (canvas: HTMLCanvasElement) => canvas.getContext('webgl2', { alpha: true, antialias: false, premultipliedAlpha: true });
@@ -153,7 +191,7 @@ export function makeBands(canvas: HTMLCanvasElement, imgs: (HTMLImageElement | n
   const gl = contextOf(canvas);
   if (!gl) return null;
   const bands: Band[] = imgs.map((img) => ({
-    from: 0, to: 0, x: 0, y: 0, w: 1, h: 1, sway: 1, colour: 1, shade: 0, rush: 0, alpha: 1, lit: 0, tex: null, img,
+    from: 0, to: 0, x: 0, y: 0, w: 1, h: 1, sway: 1, colour: 1, shade: 0, rush: 0, alpha: 1, lit: 0, tex: null, rough: false, img,
     ratio: img ? Number(img.getAttribute('width')) / Number(img.getAttribute('height')) || 1.5 : 1.5,
   }));
   const strings: Str[] = Array.from({ length: bands.length + 1 }, () => ({ x: 0, was: 0, pull: 0, v: 0, at: 0.5 }));
@@ -202,32 +240,78 @@ export function makeBands(canvas: HTMLCanvasElement, imgs: (HTMLImageElement | n
   /** the strip a ring runs through (-1: none), where from, how far it has to go, how far it has got (0 to 1) */
   const ring = { i: -1, x: 0, y: 0, far: 1, t: 0 };
   const bend = (s: Str) => most * Math.tanh(s.pull / most);
+  const sizes = new WeakMap<WebGLTexture, { w: number; h: number }>();
 
   /** Fetches a picture, as large as it is shown (`need`: how wide, in the screen's own pixels), and readies it for drawing. */
   const load = async (i: number, need: number) => {
     const band = bands[i], img = band.img;
-    if (!img || band.tex) return;
+    const there = () => band.tex && !band.rough;
+    if (!img || there()) return;
     const files = [...img.srcset.matchAll(/(\S+) (\d+)w/g)].map((m) => ({ src: m[1], w: Number(m[2]) })).sort((a, b) => a.w - b.w);
     const src = (files.find((f) => f.w >= need * 0.95) ?? files.at(-1))?.src ?? img.src;
     const map = await createImageBitmap(await (await fetch(src)).blob());
-    if (gl.isContextLost() || band.tex) return;
+    if (gl.isContextLost() || there()) return;
+    if (band.tex) gl.deleteTexture(band.tex);
     band.tex = texture();
+    band.rough = false;
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, map);
     gl.generateMipmap(gl.TEXTURE_2D);
+    sizes.set(band.tex!, { w: map.width, h: map.height });
     band.ratio = map.width / map.height;
     map.close();
     changed();
   };
+  /** Lets go of a picture (`load` fetches it again). A small copy stays, one of those it is made smaller with
+   * anyway, so that its strip is not empty when one comes back to it. */
+  let copier: WebGLFramebuffer | null = null;
+  const drop = (i: number) => {
+    const band = bands[i], whole = band.tex;
+    if (!whole || band.rough || gl.isContextLost()) return;
+    const { w, h } = sizes.get(whole)!, level = Math.max(0, Math.round(Math.log2(w / SMALL)));
+    gl.bindFramebuffer(gl.FRAMEBUFFER, (copier ??= gl.createFramebuffer()));
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, whole, level);
+    band.tex = texture();
+    gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 0, 0, Math.max(1, w >> level), Math.max(1, h >> level), 0);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteTexture(whole);
+    band.rough = true;
+  };
+  const one = (i: number, a: Str, b: Str) => {
+    const band = bands[i];
+    const l = a.x + gap / 2, r = b.x - gap / 2;
+    if (r - l < 0.5 || band.alpha < 0.004) return;
+    const soft = Math.min(1, (r - l) / 12);
+    const ba = bend(a) * soft, bb = bend(b) * soft;
+    gl.bindTexture(gl.TEXTURE_2D, band.tex ?? blank);
+    gl.uniform2f(u.uSpan, l + Math.min(0, ba) - 1, r + Math.max(0, bb) + 1);
+    gl.uniform2f(u.uReach, band.from, band.to);
+    gl.uniform2f(u.uEdge, l, r);
+    gl.uniform4f(u.uBend, ba, bb, a.at, b.at);
+    gl.uniform1f(u.uRound, round);
+    gl.uniform4f(u.uPic, band.x, band.y, band.w, band.h);
+    gl.uniform1f(u.uSway, band.sway);
+    gl.uniform1f(u.uColour, band.colour);
+    gl.uniform1f(u.uShade, band.shade);
+    gl.uniform1f(u.uLit, band.lit);
+    gl.uniform1f(u.uAlpha, band.alpha);
+    gl.uniform1f(u.uRush, band.rush);
+    const gone = Math.sin((Math.PI / 2) * ring.t);
+    gl.uniform4f(u.uRing, ring.x, ring.y, gone * (ring.far + RING.band), i === ring.i ? 1 - 0.55 * gone : 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  };
 
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
-    bands.forEach((b) => Object.assign(b, { tex: null, lit: 0 }));
+    bands.forEach((b) => Object.assign(b, { tex: null, rough: false, lit: 0 }));
+    copier = null;
   });
 
   return {
     bands,
     strings,
     load,
+    drop,
     get most() {
       return most;
     },
@@ -239,19 +323,23 @@ export function makeBands(canvas: HTMLCanvasElement, imgs: (HTMLImageElement | n
     restored(then: () => void) {
       canvas.addEventListener('webglcontextrestored', () => setUp() && then());
     },
-    size(w: number, h: number, o: { rows?: boolean; gap: number; round: number; most: number; fade?: [number, number] }) {
+    /** How large the stage is. `crisp`: how much larger a copy of a picture is drawn than the one that fits
+     * (0: none; about half a step is what browsers do, and it keeps small print legible); `fine`: how many of
+     * the screen's own pixels a pixel of the page has at the most. */
+    size(w: number, h: number, o: { rows?: boolean; gap: number; round: number; most: number; fade?: [number, number]; crisp?: number; fine?: number }) {
       W = w;
       H = h;
       rows = !!o.rows;
       fade = o.fade ?? [0, 0];
       ({ gap, round, most } = o);
-      dpr = Math.min(devicePixelRatio || 1, 2);
+      dpr = Math.min(devicePixelRatio || 1, o.fine ?? 2);
       canvas.width = Math.round(W * dpr);
       canvas.height = Math.round(H * dpr);
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform2f(u.uStage, W, H);
       gl.uniform1f(u.uRows, rows ? 1 : 0);
       gl.uniform1f(u.uDpr, dpr);
+      gl.uniform1f(u.uCrisp, o.crisp ?? 0);
       gl.uniform2f(u.uFade, fade[0], fade[1]);
     },
     /** The strings swing on; says whether they still do. The first and the last are the stage's sides. */
@@ -262,15 +350,7 @@ export function makeBands(canvas: HTMLCanvasElement, imgs: (HTMLImageElement | n
         ring.t += dt / (RING.time * clamp(ring.far / 520, 0.85, 1.35));
         if (ring.t >= 1) ring.i = -1;
       }
-      for (let k = 1; k < strings.length - 1; k++) {
-        const s = strings[k];
-        const speed = (s.x - s.was) / dt;
-        s.was = s.x;
-        s.v += (-(s.pull + speed * STRING.lag) * STRING.k - s.v * STRING.c) * dt;
-        s.pull += s.v * dt;
-        busy ||= Math.abs(s.pull) > 0.1 || Math.abs(s.v) > 1;
-      }
-      return busy;
+      return swing(strings, dt, 1, strings.length - 1) || busy;
     },
     /** A ring runs out through a strip, from a spot on the stage (px). */
     ring(i: number, x: number, y: number) {
@@ -278,42 +358,21 @@ export function makeBands(canvas: HTMLCanvasElement, imgs: (HTMLImageElement | n
       const far = Math.hypot(b.w / 2 + Math.abs(x - b.x), b.h / 2 + Math.abs(y - b.y));
       Object.assign(ring, { i, x, y, far: Math.min(far, Math.hypot(W, H)), t: 0 });
     },
+    /** The stage lies elsewhere now (so much further up, px): the ring stays where it was. */
+    moved(by: number) {
+      ring.y += by;
+    },
     /** The pointer went from one spot to another (`along` the row, px; `across` it, 0 to 1): the strings
      * between are pulled along. */
     pluck(from: number, to: number, across: number) {
-      for (let k = 1; k < strings.length - 1; k++) {
-        const s = strings[k];
-        if ((from - s.x) * (to - s.x) >= 0) continue;
-        s.v += clamp((to - from) * 40, -most * 16, most * 16);
-        s.at = clamp(across, 0.15, 0.85);
-      }
+      pluck(strings, from, to, across, most);
     },
-    draw() {
+    /** Draws all of them, side by side; or those it is given. */
+    draw(parts?: readonly Part[]) {
       if (gl.isContextLost()) return;
       gl.clear(gl.COLOR_BUFFER_BIT);
-      bands.forEach((band, i) => {
-        const a = strings[i], b = strings[i + 1];
-        const l = a.x + gap / 2, r = b.x - gap / 2;
-        if (r - l < 0.5 || band.alpha < 0.004) return;
-        const soft = Math.min(1, (r - l) / 12);
-        const ba = bend(a) * soft, bb = bend(b) * soft;
-        gl.bindTexture(gl.TEXTURE_2D, band.tex ?? blank);
-        gl.uniform2f(u.uSpan, l + Math.min(0, ba) - 1, r + Math.max(0, bb) + 1);
-        gl.uniform2f(u.uReach, band.from, band.to);
-        gl.uniform2f(u.uEdge, l, r);
-        gl.uniform4f(u.uBend, ba, bb, a.at, b.at);
-        gl.uniform1f(u.uRound, round);
-        gl.uniform4f(u.uPic, band.x, band.y, band.w, band.h);
-        gl.uniform1f(u.uSway, band.sway);
-        gl.uniform1f(u.uColour, band.colour);
-        gl.uniform1f(u.uShade, band.shade);
-        gl.uniform1f(u.uLit, band.lit);
-        gl.uniform1f(u.uAlpha, band.alpha);
-        gl.uniform1f(u.uRush, band.rush);
-        const gone = Math.sin((Math.PI / 2) * ring.t);
-        gl.uniform4f(u.uRing, ring.x, ring.y, gone * (ring.far + RING.band), i === ring.i ? 1 - 0.55 * gone : 0);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      });
+      if (parts) parts.forEach(([i, a, b]) => one(i, a, b));
+      else bands.forEach((_, i) => one(i, strings[i], strings[i + 1]));
     },
   };
 }

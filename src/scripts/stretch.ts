@@ -5,8 +5,8 @@
 // shelf, here and there along the row, and stretch out over all of it, in no particular order; the one
 // under the pointer swells and its neighbours make room. The sides of a picture are strings: they lag
 // behind as they move, swing to a stop, and give when the pointer crosses them. While a page opens they
-// wait for the line that runs over it (opening.ts). The work page's grid, the Playground's pieces, the
-// services' projects.
+// wait for the line that runs over it (opening.ts). The Playground's pieces and the services' projects (the
+// work page's grid is drawn on a canvas: covers.ts).
 //
 // How it works: every picture keeps its place in the layout. What is seen of it is cut out of it
 // (clip-path, along two bent sides) and moved along (transform). Once a row lies still the way it was
@@ -431,8 +431,5 @@ export function whenStarted(then: () => void) {
 
 /** The pictures on a page that stretch once it has started: [data-stretch]. */
 export function initStretch() {
-  document.querySelectorAll<HTMLElement>('[data-stretch]').forEach((root) => {
-    if (root.dataset.stretch === 'off') return;
-    stretch(root).start(true);
-  });
+  document.querySelectorAll<HTMLElement>('[data-stretch]').forEach((root) => stretch(root).start(true));
 }

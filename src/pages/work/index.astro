@@ -1,10 +1,12 @@
 ---
 // All projects: a title drawn huge at the top (a filter sends a wave through it that leaves its own name
-// behind), and the covers in rows, big ones and small ones in turn, each in its own proportions; they
-// stretch open like the strips on the home page (src/scripts/stretch.ts). Or as a list
-// of names, with the cover of the one under the pointer behind it (src/scripts/stretch-list.ts).
+// behind), and the covers in rows, big ones and small ones in turn, each in its own proportions; they come
+// up dark and grey and open into colour once they are in view, like the strips on the home page
+// (src/scripts/covers.ts). Or as a list of names, with the cover of the one under the pointer behind it
+// (src/scripts/stretch-list.ts).
 import { Image } from 'astro:assets';
 import { getWork } from '../../lib/work';
+import { widths, WORK_ROWS } from '../../lib/rows';
 import Base from '../../layouts/Base.astro';
 import LinesHead from '../../components/LinesHead.astro';
 import LinesContact from '../../components/LinesContact.astro';
@@ -16,7 +18,11 @@ const FILTERS = ['Branding', 'Design', 'Print', 'UI/UX', 'Animation', 'AI'];
 const count = (tag: string) => work.filter((p) => p.data.tags.includes(tag)).length;
 const pad = (n: number) => String(n).padStart(2, '0');
 /** A cover's own shape, within reason. */
-const shape = ({ width, height }: { width: number; height: number }) => Math.min(1.85, Math.max(0.82, width / height));
+const shape = ({ width, height }: { width: number; height: number }) => Math.min(1.85, Math.max(0.82, width / height)).toFixed(3);
+// The covers fill their rows exactly: how wide that makes each, on a wide screen, a narrower one and a phone.
+// (Worked out here, so that the list is as high as it is going to be from the start: whoever goes back to it
+// comes to where they were. What a filter leaves is for the script below.)
+const [large, middle, small] = WORK_ROWS.map((want) => widths(work.map((p) => Number(shape(p.data.cover))), want, '--wk-gap'));
 ---
 
 <Base title="Work" description={site.allWorkIntro}>
@@ -42,15 +48,15 @@ const shape = ({ width, height }: { width: number; height: number }) => Math.min
       </div>
     </div>
 
-    <ul class="wk__list" data-list data-view="grid" data-stretch="off">
+    <ul class="wk__list" data-list data-view="grid">
       {
         work.map((p, i) => {
           const ar = shape(p.data.cover);
           return (
-            <li class="wk__item" data-item data-ar={ar.toFixed(3)} data-tags={p.data.tags.join('|')} style={`--ar:${ar.toFixed(3)}`}>
+            <li class="wk__item" data-item data-ar={ar} data-tags={p.data.tags.join('|')} style={`--ar:${ar};--lw:${large[i]};--mw:${middle[i]};--pw:${small[i]}`}>
               <a class="wk__card" href={`/work/${p.id}/`} data-project-link data-cursor="View">
                 <span class="wk__frame" data-stretch-frame data-ripple>
-                  <Image src={p.data.cover} alt="" widths={[480, 800, 1200, 1600, 2000]} sizes="(min-width: 1000px) 42vw, (min-width: 640px) 50vw, 100vw" quality={80} loading={i < 2 ? 'eager' : 'lazy'} />
+                  <Image src={p.data.cover} alt="" widths={[480, 800, 1200, 1600, 2000]} sizes="(min-width: 1000px) 42vw, (min-width: 640px) 50vw, 100vw" quality={80} loading="lazy" />
                 </span>
                 <span class="wk__cap" data-stretch-cap>
                   <span class="wk__num mono">{pad(p.data.number)}</span>
@@ -63,6 +69,13 @@ const shape = ({ width, height }: { width: number; height: number }) => Math.min
         })
       }
     </ul>
+    <script is:inline>
+      // As it was left (the script below does the rest): before the page is painted, so that whoever goes back to the
+      // list comes to where they were in it.
+      try {
+        if (sessionStorage.getItem('work:view') === 'list') document.querySelector('[data-list]').dataset.view = 'list';
+      } catch {}
+    </script>
   </section>
 
   <LinesContact />
@@ -71,9 +84,10 @@ const shape = ({ width, height }: { width: number; height: number }) => Math.min
 <script>
   import { gsap, ScrollTrigger, reduced } from '../../scripts/motion';
   import { retitle } from '../../scripts/lines';
-  import { stretch, whenStarted } from '../../scripts/stretch';
+  import { whenStarted } from '../../scripts/stretch';
+  import { drawCovers } from '../../scripts/covers';
   import { stretchList } from '../../scripts/stretch-list';
-  import { rows } from '../../lib/rows';
+  import { widths, WORK_ROWS } from '../../lib/rows';
 
   const list = document.querySelector<HTMLElement>('[data-list]');
   if (list) {
@@ -83,39 +97,32 @@ const shape = ({ width, height }: { width: number; height: number }) => Math.min
     const shown = () => items.filter((i) => !i.hidden);
 
     /* ---------- the grid ---------- */
-    // the covers fill their rows exactly, at one height per row, a big row and a small one in turn
-    const heights = () => (innerWidth < 640 ? [0.72, 0.4] : innerWidth < 1000 ? [0.5, 0.36] : [0.36, 0.235]);
-    let set = 0; // (which of these it was last worked out for)
+    // the covers fill their rows exactly, at one height per row, a big row and a small one in turn: all of them as
+    // the page was built, those that a filter leaves as worked out here
+    const size = () => (innerWidth < 640 ? 2 : innerWidth < 1000 ? 1 : 0);
+    let set = size(); // (which of these it was last worked out for)
     const justify = () => {
       const on = shown();
-      const want = heights();
-      for (const { from, to, full } of rows(on.map((i) => Number(i.dataset.ar)), want)) {
-        on.slice(from, to).forEach((el) => el.style.setProperty('--w', `calc((100% - ${to - from - 1} * var(--wk-gap)) * ${(Number(el.dataset.ar) / full).toFixed(5)} - 0.02px)`));
-      }
-      set = want[0];
+      set = size();
+      if (on.length === items.length) return items.forEach((el) => el.style.removeProperty('--w'));
+      const each = widths(on.map((i) => Number(i.dataset.ar)), WORK_ROWS[set], '--wk-gap');
+      on.forEach((el, i) => el.style.setProperty('--w', each[i]));
     };
-    justify();
-    addEventListener('resize', () => heights()[0] !== set && justify());
+    addEventListener('resize', () => size() !== set && justify());
 
-    /* ---------- they stretch ---------- */
-    const covers = stretch(list, { hit: '.wk__frame, .wk__cap' });
+    /* ---------- they move ---------- */
+    const covers = drawCovers(list);
     const names = stretchList(list);
     const isList = () => list.dataset.view === 'list';
     let started = false;
-    /** The way it is now (`folded`: the covers unfold as they are seen). */
-    const begin = () => {
-      if (isList()) covers.stop();
-      else names.stop();
-      if (isList()) names.start();
-      else covers.start(true);
-    };
+    const begin = () => (isList() ? names : covers).start();
     whenStarted(() => {
       started = true;
       begin();
     });
 
     /* ---------- changing what is shown ---------- */
-    // the covers fold up (the names fade), the list takes its new height, and the new ones unfold
+    // the covers go down (the names fade), the list takes its new height, and the new ones come up
     let run = 0;
     const swap = async (change: () => void) => {
       if (reduced) {
@@ -128,11 +135,12 @@ const shape = ({ width, height }: { width: number; height: number }) => Math.min
       gsap.killTweensOf([list, ...items]);
       if (isList()) await gsap.to(before, { opacity: 0, duration: 0.24, ease: 'power2.in', stagger: Math.min(0.018, 0.16 / before.length) }).then();
       else {
-        covers.fold();
+        covers.leave();
         await new Promise((done) => setTimeout(done, 360));
       }
       if (mine !== run) return;
       const from = list.offsetHeight;
+      list.style.removeProperty('height'); // (the last change may still have been on its way)
       covers.stop();
       names.stop();
       change();
@@ -206,8 +214,8 @@ const shape = ({ width, height }: { width: number; height: number }) => Math.min
     display: grid;
     gap: clamp(2rem, 4.5vw, 4.5rem);
     padding-top: clamp(2.5rem, 5vw, 5.5rem);
-    /* (a cover's box is moved along as it stretches, also past the side of the screen: a phone would
-       zoom the whole page out to get it all in) */
+    /* (the canvas the covers are drawn on goes past the sides of the list, and a cover's box past the side of
+       the screen as it swells: a phone would zoom the whole page out to get it all in) */
     overflow-x: clip;
   }
 
@@ -271,19 +279,27 @@ const shape = ({ width, height }: { width: number; height: number }) => Math.min
   /* ---------- as a grid ---------- */
   .wk__list {
     position: relative;
+    /* (what changes in it must not move the page: neither a filter nor, as one goes back to it, the list view) */
+    overflow-anchor: none;
   }
   .wk__list[data-view='grid'] {
     display: flex;
     flex-wrap: wrap;
     gap: clamp(2rem, 3.6vw, 4rem) var(--wk-gap);
   }
-  /* (the script works out how wide each one is; without it, they fill their rows as they come) */
   .wk__list[data-view='grid'] .wk__item {
-    flex: 0 0 var(--w, calc(var(--ar) * 24vw));
+    flex: 0 0 var(--w, var(--lw));
     min-width: 0;
   }
-  html:not(.js) .wk__list[data-view='grid'] .wk__item {
-    flex-grow: 1;
+  @media (max-width: 999.98px) {
+    .wk__list[data-view='grid'] .wk__item {
+      flex-basis: var(--w, var(--mw));
+    }
+  }
+  @media (max-width: 639.98px) {
+    .wk__list[data-view='grid'] .wk__item {
+      flex-basis: var(--w, var(--pw));
+    }
   }
   .wk__card {
     display: block;
@@ -330,19 +346,52 @@ const shape = ({ width, height }: { width: number; height: number }) => Math.min
   .wk__list[data-view='grid'] .wk__item {
     container-type: inline-size;
   }
-  /* (there is less room for it) */
-  .wk__frame:global(.is-back) + .wk__cap .wk__cat {
-    opacity: 0;
-  }
   .wk__cat {
     transition: opacity 0.25s var(--ease-out);
   }
-  /* (while they stretch, what the pointer is on is what is seen, not the box it was laid out in) */
-  .wk__list[data-view='grid']:global(.is-stretch) .wk__card {
+  /* drawn (covers.ts): the pictures are on a canvas, and the frames lie over them, for the pointer */
+  .wk__list:global(.is-drawn) .wk__frame {
+    background: none;
+    transform-origin: 0 0;
+  }
+  .wk__list:global(.is-drawn) .wk__frame :global(img) {
+    display: none;
+  }
+  /* (nor does the browser fetch them while the page starts: the script does, as they are needed) */
+  @media (prefers-reduced-motion: no-preference) {
+    :global(html.js:not(.is-ready)) .wk__list[data-view='grid'] .wk__frame :global(img) {
+      display: none;
+    }
+  }
+  /* (what the pointer is on is what is seen, not the box it was laid out in) */
+  .wk__list:global(.is-drawn) .wk__card {
     pointer-events: none;
   }
-  .wk__list[data-view='grid']:global(.is-stretch) :is(.wk__frame, .wk__cap) {
+  .wk__list:global(.is-drawn) .wk__item:not(:global(.is-away)) :is(.wk__frame, .wk__cap) {
     pointer-events: auto;
+  }
+  /* (nor does the keyboard's outline stand around that box) */
+  .wk__list:global(.is-drawn) .wk__card:focus-visible {
+    outline: none;
+  }
+  .wk__list:global(.is-drawn) .wk__card:focus-visible .wk__frame {
+    outline: 2px solid var(--accent);
+    outline-offset: 4px;
+  }
+  /* a name comes as its strip opens, and is dimmed while that is grey again */
+  .wk__list:global(.is-drawn) .wk__item:global(.is-shut) .wk__cap {
+    opacity: 0.4;
+  }
+  .wk__list:global(.is-drawn) .wk__item:global(.is-folded) .wk__cap {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .wk__list:global(.is-drawn) .wk__item:global(.is-on) .wk__cap {
+    opacity: 1;
+  }
+  /* (there is less room for it) */
+  .wk__list:global(.is-drawn) .wk__item:global(.is-back) .wk__cat {
+    opacity: 0;
   }
   @container (max-width: 20rem) {
     .wk__cat {

@@ -5,9 +5,11 @@
 // comes onto it a ring runs out through it, as on the site's other pictures (ripple.ts); a click on it
 // opens the viewer, one on a spine opens that.
 //
-// On narrow screens the text comes first and the pictures lie on top of each other, in rows. There the
-// open one gets up to as high as the shelf is wide (an upright one higher), and the others are thin: the
-// picture fills that, and slides along as the page is scrolled on, until all of it has been seen.
+// On narrow screens the text comes first and the pictures lie on top of each other, in rows. The open one
+// has its own proportions there too, as wide as the screen lets it be, and it lies still while the page is
+// scrolled on (it used to slide along inside its strip: the owner did not want that). Each stays open for
+// more than a screen of scrolling, and for a moment at least however fast that goes. With only a few
+// pictures the shelf is less high than the screen, or those that are shut would be as high as the open one.
 // The strips are drawn by bands.ts; the real links and buttons lie over them and move along (only
 // transforms). Without WebGL or with reduced motion it is a plain page (is-plain).
 import { gsap, lenis, reduced, finePointer } from './motion';
@@ -17,6 +19,10 @@ import { whenStarted } from './stretch';
 
 /** the spring the sides move on */
 const MOVE = { k: 60, c: 12.2 };
+/** on narrow screens: how much less of the scrolling the first one needs (it is open on its way up the screen)
+ * and the last one (the page goes on below it), as in the stylesheet; how long one stays open at least (ms);
+ * how high one that is shut gets at the most, against how wide the shelf is */
+const PHONE = { less: 0.4, stay: 650, slim: 0.32 };
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -60,8 +66,6 @@ function run(root: HTMLElement): boolean {
     inner: el?.querySelector<HTMLElement>('[data-strip-open]') ?? null,
     name: el?.querySelector<HTMLElement>('[data-strip-name]') ?? null,
     frame: el?.querySelector('iframe') ?? null,
-    /** in rows: which part of it is seen (-1: its left, or its top, to 1: its right, or its bottom) */
-    pan: -1,
     warm: 0,
     said: -1,
     named: -1,
@@ -76,18 +80,26 @@ function run(root: HTMLElement): boolean {
   const narrow = matchMedia('(max-width: 760px), (max-aspect-ratio: 4/5)');
   let W = 1, H = 1, rows = false, gap = 8, thin = 60, wide = 500;
   let top = 0, range = 1; // where on the page the track starts, and how far it scrolls
-  let along = 1, across = 1, ahead = 0;
+  let along = 1, across = 1;
   /** how many strips there are, and which is the first */
   let first = 0, count = n;
   const scroll = () => (lenis ? lenis.scroll : scrollY);
   const size = () => {
     const before = [W, H, rows].join();
     rows = narrow.matches;
+    root.style.removeProperty('--high');
     W = Math.max(1, box.clientWidth);
     H = Math.max(1, box.clientHeight);
+    if (rows) {
+      const open = items.flatMap((it, i) => (it.kind === 'picture' || it.kind === 'film' ? [W / bands[i].ratio] : []));
+      const enough = Math.max(...open) + (Math.min(W * PHONE.slim, Math.min(...open) * 0.6) + 6) * (n - 2);
+      if (enough < H) {
+        root.style.setProperty('--high', `${(enough + stage.clientHeight - H).toFixed(1)}px`);
+        H = enough;
+      }
+    }
     along = rows ? H : W;
     across = rows ? W : H;
-    ahead = innerHeight * 0.6;
     first = rows ? 1 : 0;
     count = n - first;
     gap = rows ? 6 : clamp(W * 0.006, 6, 10);
@@ -117,21 +129,21 @@ function run(root: HTMLElement): boolean {
     const { kind } = items[i], { ratio } = bands[i];
     if (kind === 'text') return Math.min(wide, most);
     if (kind === 'next') return rows ? Math.min(most, W * 1.1) : most;
-    if (!rows) return Math.min(most, H * ratio);
-    // (a wide one gets higher than it would be in full)
-    const own = W / ratio;
-    return Math.min(most, kind === 'film' ? own : Math.max(own, Math.min(own * 1.65, W)));
+    return Math.min(most, rows ? W / ratio : H * ratio);
   };
   /** Where the strings want to be. */
   const want: number[] = [];
+  /** what those that are shut have to spare, each (they are no less shut for it): wanted, and at the moment */
+  let slack = 0, loose = 0;
   const goal = () => {
     const w = items.map((_, i) => (i < first ? -gap : shut(i, active)));
     w[active] = full(active);
     let spare = along - gap * (count - 1) - w.slice(first).reduce((a, b) => a + b, 0);
+    slack = 0;
     if (spare > 0) {
       const others = items.flatMap((it, i) => (i !== active && it.kind !== 'text' ? [i] : []));
       if (items[active].kind === 'text') w[1] += spare; // beside the text the first picture is seen
-      else if (others.length) others.forEach((i) => (w[i] += spare / others.length));
+      else if (others.length) others.forEach((i) => (w[i] += slack = spare / others.length));
       else w[active] += spare;
     }
     // the one under the pointer gets a little more room (not from the text, which would shift)
@@ -149,6 +161,7 @@ function run(root: HTMLElement): boolean {
   /** It lies the way it is to be, at once. */
   const settle = () => {
     goal();
+    loose = slack;
     strings.forEach((s, k) => {
       s.x = s.was = want[k];
       s.pull = s.v = speed[k] = 0;
@@ -161,8 +174,8 @@ function run(root: HTMLElement): boolean {
     items.forEach((it, i) => {
       const band = bands[i];
       const l = strings[i].x + gap / 2, w = Math.max(0, strings[i + 1].x - gap / 2 - l);
-      const f = full(i);
-      const t = clamp((w - thin) / Math.max(1, f - thin), 0, 1);
+      const f = full(i), shutUp = thin + (it.kind === 'text' ? 0 : loose);
+      const t = clamp((w - shutUp) / Math.max(1, f - shutUp), 0, 1);
       if (!it.el) {
         // the text
         band.alpha = rows ? 0 : 1 - smooth(0.25, 0.9, t);
@@ -184,18 +197,17 @@ function run(root: HTMLElement): boolean {
         }
         return;
       }
-      // a picture: shut it is as high as the shelf, open it has its own proportions (in rows it is always
-      // as wide as the shelf)
-      const s = rows || it.kind === 'next' ? across : mix(across, Math.min(across, f / band.ratio), smooth(0.62, 1, t));
+      // a picture: shut it is as high as the shelf (in rows: as wide), open it has its own proportions
+      const own = rows ? f * band.ratio : f / band.ratio;
+      const s = it.kind === 'next' ? across : mix(across, Math.min(across, own), smooth(0.62, 1, t));
       band.from = (across - s) / 2;
       band.to = band.from + s;
       const pw = rows ? Math.max(s, w * band.ratio) : Math.max(w, s * band.ratio);
       band.w = pw;
       band.h = pw / band.ratio;
       const a = l + w / 2, c = across / 2;
-      const pan = rows && it.kind === 'picture' ? it.pan * smooth(0.3, 1, t) : 0;
-      band.x = rows ? c - (pan * (band.w - W)) / 2 : a;
-      band.y = rows ? a - (pan * (band.h - w)) / 2 : c;
+      band.x = rows ? c : a;
+      band.y = rows ? a : c;
       band.colour = Math.max(smooth(0.03, 0.5, t), it.warm * 0.8);
       band.shade = it.kind === 'next' ? 1 : 0.4 * (1 - t);
       band.rush = clamp((speed[i] - speed[i + 1]) * 0.0000022, -0.005, 0.005);
@@ -239,15 +251,12 @@ function run(root: HTMLElement): boolean {
       busy = made.swing(q);
     }
     for (let k = first + 1; k < n; k++) busy ||= late[k] > 0 || Math.abs(to[k] - strings[k].x) > 0.1 || Math.abs(speed[k]) > 0.5;
+    loose += (slack - loose) * (1 - Math.exp(-8 * dt));
+    busy ||= Math.abs(slack - loose) > 0.2;
     items.forEach((it, i) => {
       const warm = i === hover ? 1 : 0;
       it.warm += (warm - it.warm) * (1 - Math.exp(-9 * dt));
       busy ||= Math.abs(warm - it.warm) > 0.01;
-      if (rows) {
-        const pan = seen(i);
-        it.pan += (pan - it.pan) * (1 - Math.exp(-10 * dt));
-        busy ||= Math.abs(pan - it.pan) > 0.002;
-      }
       const b = bands[i];
       if (b.tex && b.lit < 1) {
         b.lit = Math.min(1, b.lit + dt / 0.6);
@@ -281,26 +290,46 @@ function run(root: HTMLElement): boolean {
     // (one that opens under a resting pointer: the cursor is to say so)
     items[hover]?.el?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
   };
-  /** In rows: how far an item has slid along, where the page is scrolled to (the first of them starts as it
-      comes up the screen). */
-  const seen = (i: number) => {
-    const part = range / count, more = i === first ? ahead : 0;
-    return mix(-0.92, 0.92, smooth(0.08, 0.92, (scroll() - top - (i - first) * part + more) / (part + more)));
+  /** The scrolling is shared out: each gets a turn of it (in rows the first and the last a shorter one). */
+  const turns = () => {
+    const less = rows ? PHONE.less : 0;
+    return { less, all: count - 2 * less };
   };
+  let aim = -1, aimed = 0; // the one that was asked for, until the page has been scrolled to it (in rows)
+  let since = -PHONE.stay, later = 0;
   const follow = () => {
-    const p = clamp((scroll() - top) / range, 0, 1);
-    const i = first + Math.min(count - 1, Math.floor(p * count));
-    if (rows) wake();
+    const { less, all } = turns();
+    let i = first + Math.min(count - 1, Math.floor(clamp((scroll() - top) / range, 0, 1) * all + less));
+    if (i === aim) aim = -1;
+    else if (aim >= 0) i = aim;
+    clearTimeout(later);
     if (i === active) return;
+    // (a flick of the thumb goes past several: they are not to flash by, so one that has opened stays a moment)
+    const left = rows && aim < 0 ? since + PHONE.stay - performance.now() : 0;
+    if (left > 0) return void (later = window.setTimeout(follow, left));
+    since = performance.now();
     active = i;
     mark();
     wake();
   };
   const go = (i: number) => {
-    const y = top + (range * (i - first + 0.5)) / count;
+    const { less, all } = turns();
+    const turn = (Math.max(i - first, less) + Math.min(i - first + 1, count - less)) / 2; // (the middle of it)
+    const y = top + (range * (turn - less)) / all;
+    if (rows) {
+      aim = i;
+      // (by then it has; or something else has moved it, and where it is counts again)
+      clearTimeout(aimed);
+      aimed = window.setTimeout(() => {
+        aim = -1;
+        follow();
+      }, 1600);
+      follow();
+    }
     if (lenis) lenis.scrollTo(y, { duration: 1.1 });
     else scrollTo({ top: y, behavior: 'smooth' });
   };
+  for (const by of ['touchstart', 'wheel'] as const) addEventListener(by, () => (aim = -1), { passive: true });
   if (lenis) lenis.on('scroll', follow);
   else addEventListener('scroll', follow, { passive: true });
 
@@ -399,6 +428,8 @@ function run(root: HTMLElement): boolean {
     s.x = s.was = k <= first ? -gap / 2 : along + gap / 2;
     late[k] = 0.12 + (k - first) * 0.07;
   });
+  goal();
+  loose = slack;
   place();
   whenStarted(() => {
     size();

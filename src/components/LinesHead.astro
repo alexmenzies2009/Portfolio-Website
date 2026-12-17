@@ -82,10 +82,9 @@ const { title, label = title.replaceAll('|', ''), size = 'full', most = 2, shows
   }
   :global(html.is-opening) .lh[data-opens]::after {
     content: '';
-    position: absolute;
-    inset: 0 0 auto;
+    position: fixed;
+    inset: 0;
     z-index: -2;
-    height: 100vh;
     background: var(--bg);
     pointer-events: none;
   }

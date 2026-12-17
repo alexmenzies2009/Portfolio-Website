@@ -12,7 +12,8 @@
 // - Nothing is drawn while the stage is off screen, or while the menu covers it. With reduced motion
 //   it is drawn once, still.
 // - While a page opens, the top of it can be spread out over the whole screen (`spread`): the rings run on
-//   over the rest of the page, which is black until they have got there.
+//   over the rest of the page, which is black until they have got there. Where the page is scrolled
+//   meanwhile the canvas goes along, and the rings are as much further out.
 // lines.ts (the top of every page, and the next project), lines-about.ts (whose water lies still),
 // lines-contact.ts and menu.ts use it.
 import { gsap, reduced, lenis, finePointer } from './motion';
@@ -598,6 +599,7 @@ export async function engrave(root: HTMLElement, canvas: HTMLCanvasElement, spec
   }
 
   let wide = false, page = 1e6; // it is spread out; from where on it hides the page
+  let slid = 0, most = 0; // how far down the canvas has gone along with the page; how far it has been scrolled
   /** (a phone's screen gets higher as its bars slide away) */
   const reach = () => (e.high = wide ? Math.max(e.vh, e.screen + (finePointer ? 0 : 120) - e.top) : e.vh);
   /** The canvas, as high as what is drawn. */
@@ -606,8 +608,18 @@ export async function engrave(root: HTMLElement, canvas: HTMLCanvasElement, spec
     canvas.height = Math.round(e.high * e.dpr);
     canvas.style.height = wide ? `${e.high}px` : '';
     gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.uniform1f(u.uHigh, e.high);
+    gl.uniform1f(u.uHigh, e.high + slid);
     gl.uniform1f(u.uPage, wide ? page : 1e6);
+  }
+  /** Spread out, it stays on the screen as the page is scrolled (and does not make the page any longer). */
+  function slide() {
+    const past = wide ? Math.max(0, e.scroll - e.top) : 0;
+    const to = Math.min(past, Math.max(0, (lenis?.limit || 1e6) + e.screen - e.top - e.high));
+    most = wide ? Math.max(most, past) : 0;
+    if (to === slid) return;
+    slid = to;
+    canvas.style.transform = slid ? `translate3d(0,${slid}px,0)` : '';
+    gl.uniform1f(u.uHigh, e.high + slid);
   }
   function spread(on: boolean, from = 0) {
     if (wide === on) return;
@@ -616,6 +628,7 @@ export async function engrave(root: HTMLElement, canvas: HTMLCanvasElement, spec
     if (!on) {
       // (everything keeps the sharpness it has been painted in)
       reach();
+      slide();
       fit();
       draw();
     }
@@ -690,7 +703,8 @@ export async function engrave(root: HTMLElement, canvas: HTMLCanvasElement, spec
     gl.uniform4f(u.uWave, e.wave.x, e.wave.y, e.wave.r, e.wave.strong);
     gl.uniform1f(u.uTime, reduced ? 0 : time % 3600);
     gl.uniform1f(u.uTurn, reduced ? 0 : (time * PACE + e.state.turn) % 1);
-    gl.uniform1f(u.uDrawn, e.state.drawn);
+    slide();
+    gl.uniform1f(u.uDrawn, e.state.drawn + most);
     gl.uniform1f(u.uGone, e.state.gone);
     const push = clamp(e.vw / 900, 0.6, 1); // (gentler where everything is smaller)
     gl.uniform2f(u.uStir, stirred ? STIR * push : 0, MOST * push);
@@ -698,7 +712,8 @@ export async function engrave(root: HTMLElement, canvas: HTMLCanvasElement, spec
     if (!reduced) {
       // only what is on screen, and what the page may scroll to before the next frame
       const spare = e.screen * (finePointer ? 0.15 : 0.5);
-      const from = clamp(e.scroll - e.top - spare, 0, e.high), to = clamp(e.scroll - e.top + e.screen + spare, 0, e.high);
+      const down = e.scroll - e.top - slid;
+      const from = clamp(down - spare, 0, e.high), to = clamp(down + e.screen + spare, 0, e.high);
       gl.scissor(0, Math.floor((e.high - to) * e.dpr), canvas.width, Math.ceil((to - from) * e.dpr) + 1);
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
