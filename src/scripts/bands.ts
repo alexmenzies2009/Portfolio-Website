@@ -41,6 +41,7 @@ uniform vec4 uPic;         // its picture: the middle of it, and its size (px)
 uniform float uSway;       // 1: the picture is bent along with the sides
 uniform float uColour;     // 0: grey and dark, 1: in colour
 uniform float uShade;      // darker towards the end of it, behind a name
+uniform float uRise;       // how far it has come up from its lower edge (0 to 1)
 uniform float uLit;        // it fades in once it is there
 uniform float uAlpha;
 uniform float uRush;       // how far its red and blue part
@@ -59,17 +60,22 @@ float line(float at, float thick) {
 float bow(float v, float at) { return sin(1.5708 * (v < at ? v / at : (1. - v) / (1. - at))); }
 
 void main() {
-  float v = clamp((vP.y - uReach.x) / max(1., uReach.y - uReach.x), 0., 1.);
+  // coming up, side by side its top comes up from the bottom of its reach; on top of each other its upper
+  // side from its lower one (the picture stays where it is: it is uncovered)
+  vec2 reach = vec2(uRows > .5 ? uReach.x : mix(uReach.y, uReach.x, uRise), uReach.y);
+  float v = clamp((vP.y - reach.x) / max(1., reach.y - reach.x), 0., 1.);
   float a = uEdge.x + uBend.x * bow(v, uBend.z);
   float b = uEdge.y + uBend.y * bow(v, uBend.w);
-  vec2 mid = vec2(a + b, uReach.x + uReach.y) * .5, size = vec2(b - a, uReach.y - uReach.x) * .5;
+  float bent = (a + b - uEdge.x - uEdge.y) * .5;
+  if (uRows > .5) a = mix(b, a, uRise);
+  vec2 mid = vec2(a + b, reach.x + reach.y) * .5, size = vec2(b - a, reach.y - reach.x) * .5;
   float r = min(uRound, min(size.x, size.y));
   vec2 q = abs(vP - mid) - size + r;
   float cover = clamp(.5 - (length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r) * uDpr, 0., 1.);
   if (cover <= 0. || size.x <= 0.) discard;
 
   vec2 p = vP;
-  p.x -= uSway * (mid.x - (uEdge.x + uEdge.y) * .5);
+  p.x -= uSway * bent;
   if (uRows > .5) p = p.yx;
   vec2 uv = .5 + (p - uPic.xy) / uPic.zw;
   vec2 rush = uRows > .5 ? vec2(0., uRush) : vec2(uRush, 0.);
@@ -113,6 +119,8 @@ export interface Band {
   sway: number;
   /** 0: grey and dark, 1: in colour */
   colour: number;
+  /** how far it has come up from its lower edge (0 to 1) */
+  rise: number;
   shade: number;
   rush: number;
   alpha: number;
@@ -191,7 +199,7 @@ export function makeBands(canvas: HTMLCanvasElement, imgs: (HTMLImageElement | n
   const gl = contextOf(canvas);
   if (!gl) return null;
   const bands: Band[] = imgs.map((img) => ({
-    from: 0, to: 0, x: 0, y: 0, w: 1, h: 1, sway: 1, colour: 1, shade: 0, rush: 0, alpha: 1, lit: 0, tex: null, rough: false, img,
+    from: 0, to: 0, x: 0, y: 0, w: 1, h: 1, sway: 1, colour: 1, rise: 1, shade: 0, rush: 0, alpha: 1, lit: 0, tex: null, rough: false, img,
     ratio: img ? Number(img.getAttribute('width')) / Number(img.getAttribute('height')) || 1.5 : 1.5,
   }));
   const strings: Str[] = Array.from({ length: bands.length + 1 }, () => ({ x: 0, was: 0, pull: 0, v: 0, at: 0.5 }));
@@ -280,7 +288,7 @@ export function makeBands(canvas: HTMLCanvasElement, imgs: (HTMLImageElement | n
   const one = (i: number, a: Str, b: Str) => {
     const band = bands[i];
     const l = a.x + gap / 2, r = b.x - gap / 2;
-    if (r - l < 0.5 || band.alpha < 0.004) return;
+    if (r - l < 0.5 || band.alpha < 0.004 || band.rise < 0.003) return;
     const soft = Math.min(1, (r - l) / 12);
     const ba = bend(a) * soft, bb = bend(b) * soft;
     gl.bindTexture(gl.TEXTURE_2D, band.tex ?? blank);
@@ -293,6 +301,7 @@ export function makeBands(canvas: HTMLCanvasElement, imgs: (HTMLImageElement | n
     gl.uniform1f(u.uSway, band.sway);
     gl.uniform1f(u.uColour, band.colour);
     gl.uniform1f(u.uShade, band.shade);
+    gl.uniform1f(u.uRise, band.rise);
     gl.uniform1f(u.uLit, band.lit);
     gl.uniform1f(u.uAlpha, band.alpha);
     gl.uniform1f(u.uRush, band.rush);

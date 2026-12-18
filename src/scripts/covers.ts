@@ -1,9 +1,10 @@
 // The work page's grid: the covers as strips, the way the home page shows the work (strips.ts). Those of a
-// row stand side by side, all of one width, dark and grey, and come up one after another (on a phone they run
-// out from the left, as there). Once the row is in view they open, again one after another: each swells into
-// its colour, then settles in its own width, and its name comes with it. A row that goes out of view turns dark
+// row stand side by side, all of one width, dark and grey, and come up from the bottom one after another (on a
+// phone too, as there). Once the row is in view they open, again one after another: each swells into its
+// colour, then settles in its own width, and its name comes with it. A row that goes out of view turns dark
 // and grey again, so that what is in colour is what one is looking at. The pointer opens the strip it is on;
-// those beside it go grey, and a ring runs out through it, as on the site's other pictures.
+// all the others go grey, in its row and in the rest, and a ring runs out through it, as on the site's other
+// pictures.
 //
 // How it works: one canvas draws them all (bands.ts). It is somewhat higher than the screen and lies in the
 // list, so it scrolls along by itself; when the screen is about to leave it behind, it is moved on. The real
@@ -14,10 +15,9 @@ import { gsap, lenis, reduced, finePointer } from './motion';
 import { makeBands, warm, swing, pluck, type Bands, type Part, type Str } from './bands';
 import { onceOpen, passes } from './opening';
 
-/** the springs: one that swells (as in strips.ts), one that finds its own width, one that runs out from the left */
+/** the springs: one that swells (as in strips.ts), one that finds its own width */
 const OPEN = { k: 70, c: 13.5 };
 const OWN = { k: 34, c: 8.8 };
-const RUN = { k: 62, c: 15 };
 /** how much wider the one under the pointer gets, before they share out the row */
 const MORE = 0.5;
 /** from one strip to the next as they come up, and as they open; from one row to the next, where several do at
@@ -50,7 +50,6 @@ type Pic = {
   /** how far it has come up (0 to 1), how far it has found its own width, how far it has swollen, how far it is in
    * colour; how fast that goes */
   rise: number;
-  riseV: number;
   own: number;
   ownV: number;
   open: number;
@@ -85,6 +84,8 @@ export function drawCovers(list: HTMLElement) {
   const items = [...list.querySelectorAll<HTMLElement>('[data-item]')];
   let rows: Row[] = [];
   let on = false;
+  /** the row the pointer (or the keyboard) is on: all but that one strip are grey then */
+  let pointed: Row | null = null;
 
   /* ---------- the canvas ---------- */
   const canvas = document.createElement('canvas');
@@ -104,7 +105,7 @@ export function drawCovers(list: HTMLElement) {
 
   /* ---------- where everything lies ---------- */
   let gap = 20; // between two strips
-  let side = false; // they run out from the left
+  let narrow = false; // a phone's screen
   let vh = 1; // how high the screen is
   let top = 0, high = 1; // where on the page the list starts, how far down it there are pictures
   let wide = 1, tall = 1; // the canvas,
@@ -135,11 +136,12 @@ export function drawCovers(list: HTMLElement) {
     const was = new Map(folded ? [] : rows.flatMap((row) => (row.folded ? [] : row.pics.map((p) => [p.el, { near: row.near, opened: p.opened }] as const))));
     rows.forEach((row) => row.pics.forEach(bare));
     rows = [];
+    pointed = null;
     if (!on || !made) return;
     const box = list.getBoundingClientRect();
     top = box.top + scrollY;
     vh = innerHeight;
-    side = box.width < 700;
+    narrow = box.width < 700;
     gap = parseFloat(getComputedStyle(list).columnGap) || 0;
     let y = -1e9;
     items.forEach((el, i) => {
@@ -153,7 +155,7 @@ export function drawCovers(list: HTMLElement) {
       const row = rows[rows.length - 1];
       const x = r.left - box.left;
       row.w = x + r.width - row.x;
-      row.pics.push({ el, frame, cap: el.querySelector<HTMLElement>('[data-stretch-cap]'), end: el.querySelector<HTMLElement>('[data-stretch-end]'), i, x, w: r.width, rise: 0, riseV: 0, own: 0, ownV: 0, open: 0, openV: 0, colour: 0, wait: 0, turn: -1, hold: 0, up: false, opened: false, lit: false });
+      row.pics.push({ el, frame, cap: el.querySelector<HTMLElement>('[data-stretch-cap]'), end: el.querySelector<HTMLElement>('[data-stretch-end]'), i, x, w: r.width, rise: 0, own: 0, ownV: 0, open: 0, openV: 0, colour: 0, wait: 0, turn: -1, hold: 0, up: false, opened: false, lit: false });
     });
     high = Math.max(1, ...rows.map((row) => row.top + row.h));
 
@@ -163,7 +165,7 @@ export function drawCovers(list: HTMLElement) {
     Object.assign(canvas.style, { width: `${wide}px`, height: `${tall}px` });
     made.size(wide, tall, { gap, round: clamp(6 + innerWidth * 0.007, 10, 20), most: clamp(box.width * 0.045, 10, 56), crisp: CRISP, fine: FINE });
 
-    const [above, below] = side ? VIEW.phone : VIEW.else;
+    const [above, below] = narrow ? VIEW.phone : VIEW.else;
     view = new IntersectionObserver(inView, { rootMargin: `${-above * 100}% 0px ${-below * 100}% 0px`, threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6] });
     for (const row of rows) {
       // (others may lie in this row now: they all do as the ones that were the furthest)
@@ -213,7 +215,7 @@ export function drawCovers(list: HTMLElement) {
       }
     }
     const held = bands.flatMap((_, i) => (whole(i) ? [i] : [])).sort((a, b) => far[b] - far[a]);
-    while (held.length > (side ? KEPT.phone : KEPT.else) && far[held[0]] > NEAR) made.drop(held.shift()!);
+    while (held.length > (narrow ? KEPT.phone : KEPT.else) && far[held[0]] > NEAR) made.drop(held.shift()!);
     want.sort((a, b) => far[a.i] - far[b.i]);
     for (const { i, w } of want.slice(0, AT_ONCE - coming.size)) {
       coming.add(i);
@@ -237,7 +239,7 @@ export function drawCovers(list: HTMLElement) {
     pics.forEach((p, k) => (all += widths[k] = (even + (p.w - even) * p.own) * (1 + MORE * p.open)));
     let x = row.x + past - gap / 2;
     strings[0].x = x;
-    pics.forEach((p, k) => (strings[k + 1].x = x += ((widths[k] * room) / all) * (side ? p.rise : 1) + gap));
+    pics.forEach((p, k) => (strings[k + 1].x = x += (widths[k] * room) / all + gap));
   };
   /** What lies over a strip (what can be clicked, and what is said under it) moves along with it. */
   const place = (row: Row) => {
@@ -260,7 +262,7 @@ export function drawCovers(list: HTMLElement) {
         const a = strings[k], b = strings[k + 1], w = b.x - a.x - gap, band = made!.bands[p.i];
         // the picture fills its frame; in a strip that is wider it is larger, and a bit closer up until that opens
         const size = Math.max(p.w, h * band.ratio) * (Math.max(1, w / p.w) * (1 + 0.02 * p.open) + 0.16 * (1 - Math.min(1, p.own)));
-        band.from = side ? y : y + h * (1 - p.rise);
+        band.from = y + h * (1 - p.rise);
         band.to = y + h;
         band.x = (a.x + b.x) / 2;
         band.y = y + h / 2;
@@ -286,7 +288,7 @@ export function drawCovers(list: HTMLElement) {
     if (p.wait > 0 && (p.wait -= dt) > 0) return true;
     if (!p.up) {
       p.up = true;
-      if (k && !side) row.strings[k].v += (k % 2 ? 1 : -1) * 5 * made!.most; // (the string it stands at is plucked)
+      if (k) row.strings[k].v += (k % 2 ? 1 : -1) * 5 * made!.most; // (the string it stands at is plucked)
     }
     if (p.turn >= 0 && (p.turn -= dt) < 0) {
       p.opened = p.lit = true;
@@ -294,11 +296,8 @@ export function drawCovers(list: HTMLElement) {
       mark(row);
     }
     p.hold = Math.max(0, p.hold - dt);
-    const open = k === row.on || (p.hold > 0 && row.on < 0) ? 1 : 0, own = p.opened ? 1 : 0, colour = row.on < 0 ? Number(p.lit) : open;
-    if (side) {
-      p.riseV += ((1 - p.rise) * RUN.k - p.riseV * RUN.c) * dt;
-      p.rise = Math.min(1, p.rise + p.riseV * dt);
-    } else p.rise += (1 - p.rise) * (1 - Math.exp(-6.3 * dt));
+    const open = k === row.on || (p.hold > 0 && row.on < 0) ? 1 : 0, own = p.opened ? 1 : 0, colour = hue(row, p, k);
+    p.rise += (1 - p.rise) * (1 - Math.exp(-6.3 * dt));
     p.ownV += ((own - p.own) * OWN.k - p.ownV * OWN.c) * dt;
     p.own += p.ownV * dt;
     p.openV += ((open - p.open) * OPEN.k - p.openV * OPEN.c) * dt;
@@ -306,12 +305,13 @@ export function drawCovers(list: HTMLElement) {
     p.colour += (colour - p.colour) * (1 - Math.exp(-8 * dt));
     return p.turn >= 0 || p.hold > 0 || p.rise < 0.999 || Math.abs(own - p.own) > 0.0006 || Math.abs(p.ownV) > 0.004 || Math.abs(open - p.open) > 0.0006 || Math.abs(p.openV) > 0.004 || Math.abs(colour - p.colour) > 0.004;
   };
+  /** Whether a strip is to be in colour: the one the pointer is on, else those of the rows in view. */
+  const hue = (row: Row, p: Pic, k: number) => (pointed ? Number(row === pointed && k === row.on) : Number(p.lit));
   /** It lies the way it is to: exactly there. */
   const rest = (row: Row) => {
     row.moving = false;
     row.pics.forEach((p, k) => {
-      const open = k === row.on ? 1 : 0;
-      Object.assign(p, { rise: row.folded ? 0 : 1, riseV: 0, own: p.opened ? 1 : 0, ownV: 0, open, openV: 0, colour: row.on < 0 ? Number(p.lit) : open });
+      Object.assign(p, { rise: row.folded ? 0 : 1, own: p.opened ? 1 : 0, ownV: 0, open: k === row.on ? 1 : 0, openV: 0, colour: hue(row, p, k) });
     });
     lay(row);
     row.strings.forEach((s) => Object.assign(s, { was: s.x, pull: 0, v: 0 }));
@@ -372,8 +372,9 @@ export function drawCovers(list: HTMLElement) {
     const line = row.pics.map((p) => passes(p.el)); // (the one a page opens with goes past it first)
     row.folded = false;
     row.pics.forEach((p, k) => (p.wait = line[k] + after + k * TURN.up));
-    if (row.near) light(row, true);
-    else wake(row);
+    if (row.near) return light(row, true);
+    mark(row); // (from here on it can be pointed at and clicked, even before it is in view)
+    wake(row);
   };
   const watch = new IntersectionObserver(
     (entries) => {
@@ -433,12 +434,6 @@ export function drawCovers(list: HTMLElement) {
   });
 
   /* ---------- the pointer, the keyboard ---------- */
-  const set = (row: Row, k: number) => {
-    if (row.on === k) return;
-    row.on = k;
-    mark(row);
-    wake(row);
-  };
   const find = (item: Element | null | undefined) => {
     for (const row of rows) {
       const k = row.pics.findIndex((p) => p.el === item);
@@ -447,8 +442,16 @@ export function drawCovers(list: HTMLElement) {
     return null;
   };
   const open = (item: Element | null | undefined) => {
-    const hit = find(item);
-    rows.forEach((row) => set(row, row === hit?.row ? hit.k : -1));
+    const hit = find(item), was = pointed;
+    pointed = hit?.row ?? null;
+    rows.forEach((row) => {
+      const k = row === hit?.row ? hit.k : -1;
+      // (as the pointer comes onto them or leaves them, the rows in view change colour as well)
+      if (row.on === k && (!was === !pointed || !row.near)) return;
+      row.on = k;
+      mark(row);
+      wake(row);
+    });
     return hit;
   };
   if (finePointer) {
@@ -528,6 +531,7 @@ export function drawCovers(list: HTMLElement) {
     stop,
     /** All of them go, the way they came. */
     leave() {
+      pointed = null;
       rows.forEach((row) => {
         if (row.folded) return;
         row.folded = true;

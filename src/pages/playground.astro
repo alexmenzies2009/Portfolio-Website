@@ -3,7 +3,8 @@
 //
 // Its top stays put while the page scrolls on: the word in ten living letters, each a picture of its own
 // that moves; the O is an eye, and scrolling flies into it and from there through Alex's pieces in one go
-// (src/scripts/playground.ts). Then the pieces themselves.
+// (src/scripts/playground.ts). Then one face in the letters' materials, and Contact. (The pieces
+// themselves, in rows, are left out for now: `withPieces`.)
 //
 // The letters and the film were made with Higgsfield: each letter from its plain shape, the film from
 // Alex's own pieces, one flight from each to the next. public/media/playground has the videos
@@ -80,12 +81,15 @@ const faces = [
   const img = file(`faces/${letter}`);
   return img ? [{ name, img }] : [];
 });
+/** The one that opens first: the face as it is. */
+const human = faces.findIndex((f) => f.name === 'Human');
 /** Where a strip begins when none is open (the head takes the middle third), for where the canvas cannot draw. */
 const cut = (i: number) => (i === 0 ? 0 : i === faces.length ? 100 : 31 + (38 * i) / faces.length);
 
-// the pieces, in rows that fill the width
-const pieces = await Promise.all(playground.map(async (p) => ({ ...p, full: await full(p.image), ar: Math.min(1.7, Math.max(0.62, p.image.width / p.image.height)), style: '' })));
-for (const [size, want, most] of [['', [0.42, 0.34], 4], ['p', [0.95, 0.7], 2]] as const) {
+// the pieces, in rows that fill the width: left out for now, at the owner's wish (Dec 2026); true brings them back
+const withPieces = false;
+const pieces = withPieces ? await Promise.all(playground.map(async (p) => ({ ...p, full: await full(p.image), ar: Math.min(1.7, Math.max(0.62, p.image.width / p.image.height)), style: '' }))) : [];
+for (const [size, want, most] of withPieces ? ([['', [0.42, 0.34], 4], ['p', [0.95, 0.7], 2]] as const) : []) {
   for (const { from, to, full: all } of rows(pieces.map((p) => p.ar), [...want], most, 1.5)) {
     for (const p of pieces.slice(from, to)) {
       p.style += `--${size}w:calc((100% - ${to - from - 1} * var(--gap)) * ${(p.ar / all).toFixed(5)} - 0.02px);--${size}ar:${p.ar.toFixed(3)};`;
@@ -107,6 +111,7 @@ for (const [size, want, most] of [['', [0.42, 0.34], 4], ['p', [0.95, 0.7], 2]] 
     data-loop-small="/media/playground/letters-small.mp4"
     style={`--screens:${(dive + long * flights + shut).toFixed(3)}`}
   >
+    <div class="pg__sweep" data-sweep data-opens aria-hidden="true"><canvas></canvas></div>
     <div class="pg__stage" data-pg-stage>
       <canvas class="pg__canvas" data-pg-canvas aria-hidden="true"></canvas>
       <div class="pg__in">
@@ -162,7 +167,7 @@ for (const [size, want, most] of [['', [0.42, 0.34], 4], ['p', [0.95, 0.7], 2]] 
     </div>
   </section>
 
-  <section class="fc" id="pieces" data-faces aria-labelledby="faces">
+  <section class="fc" id="pieces" data-faces data-faces-first={human} aria-labelledby="faces">
     <canvas class="fc__canvas" data-faces-canvas aria-hidden="true"></canvas>
     <ul class="fc__all">
       {faces.map(({ name, img }, i) => (
@@ -177,6 +182,7 @@ for (const [size, want, most] of [['', [0.42, 0.34], 4], ['p', [0.95, 0.7], 2]] 
     </div>
   </section>
 
+  {withPieces && (
   <section class="pk wrap" aria-label="Pieces">
     <ul class="pk__grid" data-stretch>
       {pieces.map((p) => (
@@ -192,6 +198,7 @@ for (const [size, want, most] of [['', [0.42, 0.34], 4], ['p', [0.95, 0.7], 2]] 
       ))}
     </ul>
   </section>
+  )}
 
   <LinesContact />
 </Base>
@@ -206,6 +213,33 @@ for (const [size, want, most] of [['', [0.42, 0.34], 4], ['p', [0.95, 0.7], 2]] 
 <style>
   .pg {
     position: relative;
+  }
+  /* the rings it opens with, coming from another page, as every page does (sweep.ts): black until they
+     set out, and gone once they have run over the screen */
+  .pg__sweep {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 80;
+    width: 100%;
+    height: 100svh;
+    pointer-events: none;
+  }
+  .pg__sweep[hidden] {
+    display: none;
+  }
+  .pg__sweep canvas {
+    position: absolute;
+    inset: 0 0 auto;
+    width: 100%;
+    height: 100%;
+  }
+  :global(html.is-opening) .pg__sweep::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: var(--bg);
   }
   .pg__stage {
     position: relative;
@@ -321,8 +355,9 @@ for (const [size, want, most] of [['', [0.42, 0.34], 4], ['p', [0.95, 0.7], 2]] 
     padding-bottom: clamp(1.1rem, 2.2vw, 2rem);
     color: var(--fg-2);
   }
+  /* (on two lines where there is room: on three it came too close to the word) */
   .pg__lead {
-    max-width: 46ch;
+    max-width: 72ch;
     color: var(--fg);
     font-size: clamp(1.05rem, 0.85rem + 0.6vw, 1.6rem);
     font-weight: 600;

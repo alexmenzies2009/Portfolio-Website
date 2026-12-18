@@ -7,9 +7,14 @@
 //
 // The letters lie where their buttons do (playground.astro sets them; a click opens the picture), so
 // without WebGL or with reduced motion those buttons, with their pictures, are the word.
+//
+// Coming from another page, the rings open it as they do every page (sweep.ts), once the letters are
+// there; each letter comes out of its noise as their edge gets to it.
 import { gsap, lenis, reduced } from './motion';
 import { film as openFilm } from './film';
 import { whenStarted } from './stretch';
+import { onceOpen, passes } from './opening';
+import { sweep } from './sweep';
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -29,6 +34,28 @@ const FORM = { long: 1.7, next: 0.11, back: 0.3, again: 1.1, split: 0.035 };
 const HOLD = 0.1;
 /** how much of a picture's width a phone held upright gets to see */
 const SLIM = 416 / 1280;
+/** On a phone held upright, where the film lies: the video model drew the eye it starts with a little
+ * left of the middle of what a phone sees (see FIT), so there the film is moved right (`x`, in the
+ * widths of the whole picture), and a little up (`y`, in screen heights: the owner asked for both), and
+ * made as much larger as it takes to cover the screen still (`grow`). */
+const UPRIGHT = { x: 0.006, y: -0.015, grow: 1.032 };
+/** How each piece lies on the film's frames: the video model made its pictures a little smaller, flatter
+ * and higher up than the piece it was given (some 3%), so the still, seen in their place, is laid the
+ * same way, or it does not line up with them (a doubled picture as one fades into the other). For each
+ * still, on the last frame of the flight that comes to it and on the first of the one that leaves it:
+ * its scale across and down, and how far it is moved (in its widths and heights), measured by laying
+ * one over the other where they match best. A film made again has to be measured again. */
+const FIT: [number[], number[]][] = [
+  [[1.022, 1.043, 0.009, 0.0326], [1.016, 1.037, 0.009, 0.0328]],
+  [[1.015, 1.037, 0.009, 0.0158], [1.013, 1.034, 0.0088, 0.0153]],
+  [[1.0165, 1.0385, 0.009, 0.016], [1.0135, 1.0345, 0.009, 0.016]],
+  [[1.016, 1.037, 0.009, 0.0328], [1.016, 1.036, 0.009, 0.0333]],
+  [[1.0185, 1.0365, 0.0093, 0.0333], [1.0185, 1.0365, 0.009, 0.0328]],
+  [[1.015, 1.035, 0.009, 0.033], [1.015, 1.036, 0.0093, 0.0328]],
+  [[1.024, 1.042, 0.009, 0.0333], [1.016, 1.035, 0.009, 0.0328]],
+  [[1.019, 1.039, 0.009, 0.0328], [1.017, 1.038, 0.009, 0.0325]],
+];
+const AS_IS = [1, 1, 0, 0];
 /** the letters in the loop: five in a row */
 const LOOP = 'playgrund';
 
@@ -107,6 +134,7 @@ uniform vec2 uLids;        // how far they are open (px), how far they are pulle
 uniform sampler2D uTrail;  // where the pointer has been (how noisy it is there)
 uniform sampler2D uStill;  // the piece it has come to
 uniform vec2 uSharp;       // how much of that is seen instead, and how much of its width
+uniform vec4 uFit;         // how it lies on the frames: its scale across and down, how far it is moved
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * .1031);
   q += dot(q, q.yzx + 33.33);
@@ -114,7 +142,11 @@ float hash(vec2 p) {
 }
 vec3 at(vec2 uv) {
   vec3 c = uMix <= 0. ? textureLod(uA, uv, 0.).rgb : mix(textureLod(uA, uv, 0.).rgb, textureLod(uB, uv, 0.).rgb, uMix);
-  return uSharp.x <= 0. ? c : mix(c, textureLod(uStill, vec2(.5 + (uv.x - .5) * uSharp.y, uv.y), 0.).rgb, uSharp.x);
+  if (uSharp.x <= 0.) return c;
+  vec2 s = .5 + (vec2(.5 + (uv.x - .5) * uSharp.y, uv.y) - .5) * uFit.xy + uFit.zw;
+  // (where the frames go further than the piece, they stay)
+  vec2 there = smoothstep(vec2(0.), vec2(.012), s) * smoothstep(vec2(0.), vec2(.012), 1. - s);
+  return mix(c, textureLod(uStill, s, 0.).rgb, uSharp.x * there.x * there.y);
 }
 void main() {
   // where the pointer has been the picture is back to blocks and noise, and comes out of them again:
@@ -168,22 +200,25 @@ void main() {
 export function initPlayground() {
   const root = document.querySelector<HTMLElement>('[data-pg]');
   if (!root) return;
+  let rings!: () => void;
+  sweep(new Promise<void>((done) => (rings = done)));
   const ready = () => window.intro?.ready();
   const plain = () => {
     root.classList.add('is-plain');
     ready();
+    rings();
   };
   if (reduced) return plain();
   try {
-    if (!run(root, ready)) plain();
+    if (!run(root, ready, rings)) plain();
   } catch (err) {
     console.error('playground:', err);
     plain();
   }
 }
 
-/** Says whether it could. */
-function run(root: HTMLElement, ready: () => void): boolean {
+/** Says whether it could. `ready`: what is seen first is there; `rings`: the rings may open the page. */
+function run(root: HTMLElement, ready: () => void, rings: () => void): boolean {
   const html = document.documentElement;
   const stage = root.querySelector<HTMLElement>('[data-pg-stage]')!;
   const canvas = root.querySelector<HTMLCanvasElement>('[data-pg-canvas]')!;
@@ -440,6 +475,14 @@ function run(root: HTMLElement, ready: () => void): boolean {
   const look = { x: 0, y: 0, toX: 0, toY: 0 };
   const lids = { pull: 0, v: 0 };
   const cover = () => Math.max(W, H * SHAPE);
+  /** Where the film lies while nothing steers it: its middle (px), and how much larger it is than it
+   * takes to cover the screen (UPRIGHT, on a phone held upright; never so far that a side shows). */
+  const lies = () => {
+    if (!slim) return { x: W / 2, y: H / 2, grow: 1 };
+    const { x, y, grow } = UPRIGHT;
+    const room = (Math.max(W, H * SLIM * SHAPE) * grow - W) / 2;
+    return { x: W / 2 + Math.min(room, x * cover() * grow), y: H / 2 + y * H, grow };
+  };
   const strip = () => gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   const bind = (unit: number, t: WebGLTexture | null) => {
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -449,12 +492,13 @@ function run(root: HTMLElement, ready: () => void): boolean {
   /** The word, and the eye that its O is; `z`: how far into it (0 to 1). */
   const drawWord = (z: number) => {
     const g = smooth(0, 1, z);
-    const full = cover();
+    // (it ends where the film starts)
+    const at = lies(), full = cover() * at.grow;
     const d0 = Math.min(eye.w, eye.h) * 1.03; // how wide the O is
     const s0 = d0 / (EYE.iris * 2), s1 = full;
     const s = Math.exp(mix(Math.log(s0), Math.log(s1), g));
     const x0 = eye.x + eye.w / 2, y0 = eye.y + eye.h / 2;
-    const x1 = W / 2 + (EYE.x - 0.5) * full, y1 = H / 2 + ((EYE.y - 0.5) * full) / SHAPE;
+    const x1 = at.x + (EYE.x - 0.5) * full, y1 = at.y + ((EYE.y - 0.5) * full) / SHAPE;
     const k = s1 > s0 ? (1 - s / s1) / (1 - s0 / s1) : 1 - g;
     const cx = x1 + (x0 - x1) * k, cy = y1 + (y0 - y1) * k;
     const f = s / s0;
@@ -527,6 +571,16 @@ function run(root: HTMLElement, ready: () => void): boolean {
     bind(2, trailOn ? trailTex : null);
     gl.uniform1i(u.uStill, 3);
     gl.uniform2f(u.uSharp, 0, 1);
+    gl.uniform4fv(u.uFit, AS_IS);
+  };
+  /** How the still near `p` is laid on the frames: as the flight that comes to it ends, then as the next
+   * one starts (it changes while only the still is seen). At the start of the film it comes from where
+   * the eye was, the still as it is, while nothing but the still is seen. */
+  const fit = (p: number) => {
+    const r = Math.round(p), [end, start] = FIT[r % stills.length] ?? [AS_IS, AS_IS];
+    const from = r === 0 ? AS_IS : end, to = r === 0 ? start : r >= FLIGHTS ? end : start;
+    const t = r === 0 ? smooth(0, HOLD * 0.35, p) : smooth(-HOLD * 0.35, HOLD * 0.35, p - r);
+    return from.map((v, k) => mix(v, to[k], t));
   };
   /** It dwells on the pieces, and hurries from one to the next. */
   const dwell = (t: number) => {
@@ -543,6 +597,7 @@ function run(root: HTMLElement, ready: () => void): boolean {
     gl.useProgram(prog);
     plainFilm(u);
     const pic = flights?.at(i, t) ?? null;
+    const at = lies();
     gl.uniform2f(u.uEye, 0.5, 0.5);
     if (pic) {
       const shape = slim ? SLIM * SHAPE : SHAPE;
@@ -555,9 +610,10 @@ function run(root: HTMLElement, ready: () => void): boolean {
       if (pics[n]) {
         bind(3, pics[n]);
         gl.uniform2f(u.uSharp, 1 - smooth(HOLD * 0.35, HOLD, Math.abs(p - Math.round(p))), slim ? SLIM : 1);
+        gl.uniform4fv(u.uFit, fit(p));
       }
       // (the pointer steers it a little)
-      gl.uniform3f(u.uView, W / 2 - look.x * steer * W * 0.01, H / 2 - look.y * steer * W * 0.006, Math.max(W, H * shape) * (1 + 0.025 * steer));
+      gl.uniform3f(u.uView, at.x - look.x * steer * W * 0.01, at.y - look.y * steer * W * 0.006, Math.max(W, H * shape) * at.grow * (1 + 0.025 * steer));
     } else {
       // until it is there (or where it cannot be): the two pieces, one running into the other
       [i, i + 1].forEach((n) => still(n % stills.length));
@@ -566,7 +622,7 @@ function run(root: HTMLElement, ready: () => void): boolean {
       bind(1, b ?? a);
       const m = smooth(0.3, 0.7, t);
       gl.uniform1f(u.uMix, m);
-      gl.uniform3f(u.uView, W / 2, H / 2, cover() * (1 + 0.5 * t * (1 - t)));
+      gl.uniform3f(u.uView, at.x, at.y, cover() * at.grow * (1 + 0.5 * t * (1 - t)));
     }
     gl.uniform4f(u.uBox, 0, 0, W, H);
     gl.uniform2f(u.uMask, 9, 0.1);
@@ -714,22 +770,25 @@ function run(root: HTMLElement, ready: () => void): boolean {
     told = true;
     ready();
   };
-  Promise.all([letterPics(), still(0)]).then(tell);
+  const there = Promise.all([letterPics(), still(0)]);
+  there.then(tell);
   whenStarted(() => {
     size();
     startLoop();
-    const form = () => {
-      letters.forEach((l, i) => gsap.to(l, { form: 1, duration: FORM.long, delay: 0.1 + i * FORM.next, ease: 'sine.inOut' }));
-      gsap.delayedCall(0.1 + letters.length * FORM.next + FORM.long, () => (formed = true));
-    };
-    // (under the intro they wait until it goes)
-    if (!html.classList.contains('is-loading')) return form();
-    const wait = new MutationObserver(() => {
-      if (html.classList.contains('is-loading')) return;
-      wait.disconnect();
-      form();
+    // (the rings that open the page wait for the letters, but not for long)
+    Promise.race([there, new Promise((done) => setTimeout(done, 200))]).then(rings);
+    // (under the intro, or before the rings that open the page, they wait until it goes; then each as the
+    // edge of its wave or of the rings gets to it)
+    onceOpen(() => {
+      let last = 0;
+      letters.forEach((l, i) => {
+        const wait = passes(l.el);
+        const delay = wait ? wait + 0.05 : 0.1 + i * FORM.next;
+        last = Math.max(last, delay);
+        gsap.to(l, { form: 1, duration: FORM.long, delay, ease: 'sine.inOut' });
+      });
+      gsap.delayedCall(last + FORM.long, () => (formed = true));
     });
-    wait.observe(html, { attributes: true, attributeFilter: ['class'] });
   });
   return true;
 }

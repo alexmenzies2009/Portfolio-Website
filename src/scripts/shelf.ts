@@ -1,15 +1,28 @@
 // The project page (src/pages/work/[slug].astro): a whole project as a shelf of strips, the way the home
 // page shows the work. The first is what it was about; then come its pictures; the last is the next
 // project. One of them is open, the others stand beside it like the spines of books, and scrolling opens
-// the next one. A picture that is open has its own proportions, nothing is cut off; where the pointer
-// comes onto it a ring runs out through it, as on the site's other pictures (ripple.ts); a click on it
-// opens the viewer, one on a spine opens that.
+// the next one. Every block is as high as the shelf, open or shut (the owner wanted them all of one
+// height): a picture that is open shows as much of itself as its block has room for, which for one that is
+// wider than that is all but a little at its sides; where the pointer comes onto it a ring runs out
+// through it, as on the site's other pictures (ripple.ts); a click on it opens the viewer, which shows all
+// of it, one on a spine opens that.
 //
-// On narrow screens the text comes first and the pictures lie on top of each other, in rows. The open one
-// has its own proportions there too, as wide as the screen lets it be, and it lies still while the page is
-// scrolled on (it used to slide along inside its strip: the owner did not want that). Each stays open for
-// more than a screen of scrolling, and for a moment at least however fast that goes. With only a few
-// pictures the shelf is less high than the screen, or those that are shut would be as high as the open one.
+// On narrow screens the text comes first and the pictures lie on top of each other, in rows. They come up
+// from the bottom one after another as they come on the screen, each from its own lower edge, the open one
+// in colour, as the work does elsewhere. The open one is as wide as the shelf there, every one of them (the
+// owner wanted them all of one width, as side by side they are all of one height): one that is higher than
+// the room it gets loses a little at its top and bottom; it
+// lies still while the page is scrolled on (it used to slide along inside its strip: the owner did not want
+// that). Each stays open for more than a screen of scrolling, and for a moment at least however fast that
+// goes. With only a few pictures the shelf is less high than the screen, or those that are shut would be as
+// high as the open one; it then stands in the middle of the room it has. The name and what it is about stay
+// where they are, at the top of the screen, while the pictures come up under them, and get a little smaller
+// as they do, for the pictures to have room; what is said below them is pressed together between them and
+// the pictures, line after line from the bottom up, until the pictures stand right under the name (the
+// owner asked for it so: the text going on past the pictures while they stood looked odd, the text fading
+// out left the screen empty, and a second name over the pictures made no sense). The next project, the
+// last, is open for a moment only: the page goes on to the footer as it opens, and the name leaves with
+// the pictures.
 // The strips are drawn by bands.ts; the real links and buttons lie over them and move along (only
 // transforms). Without WebGL or with reduced motion it is a plain page (is-plain).
 import { gsap, lenis, reduced, finePointer } from './motion';
@@ -19,10 +32,20 @@ import { whenStarted } from './stretch';
 
 /** the spring the sides move on */
 const MOVE = { k: 60, c: 12.2 };
-/** on narrow screens: how much less of the scrolling the first one needs (it is open on its way up the screen)
- * and the last one (the page goes on below it), as in the stylesheet; how long one stays open at least (ms);
- * how high one that is shut gets at the most, against how wide the shelf is */
-const PHONE = { less: 0.4, stay: 650, slim: 0.32 };
+/** on narrow screens: how much less of the scrolling than the others the first one needs (it is open on its
+ * way up the screen) and the last one, the next project (hardly any: the footer comes as it opens, as the
+ * owner asked), as in the stylesheet; how long one stays open at least (ms); how high one that is shut gets
+ * at the most, against how wide the shelf is */
+const PHONE = { first: 0.4, last: 0.85, stay: 650, slim: 0.32 };
+/** on narrow screens they come up: from one to the next (seconds), how fast (as the work page's covers.ts) */
+const COME = { next: 0.1, rate: 6.3 };
+/** On narrow screens, the name once the pictures stand under it: as high as `title` of the screen, but not
+ * smaller than `least` of what it was, and what it is about `lead` of its size (or as much smaller as the
+ * name, if that is less); `gap` (px) is what lies between them and the pictures. */
+const TOP = { title: 0.11, least: 0.62, lead: 0.88, gap: 16 };
+/** what is said under it is pressed together line after line, from the bottom up: how much of the way
+ * later the top one starts than the bottom one */
+const PRESS = { lag: 0.5 };
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -45,9 +68,29 @@ export function initShelf() {
     console.error('shelf:', err);
     plain = true;
   }
+  films(root, plain);
   if (!plain) return;
   root.classList.add('is-plain');
   root.querySelector<Fitted>('[data-shelf-text]')?.fit?.();
+}
+
+/** The film plays by itself, without sound and round and round, with its controls hidden; a click on it
+    loads it again as it is to be watched, with its controls and its sound (from then on the clicks are
+    the player's own; on the shelf it goes quiet again once it has shut). On the shelf it is loaded once
+    it is about to open; on a plain page at once, and with reduced motion it waits to be started. */
+function films(root: HTMLElement, plain: boolean) {
+  root.querySelectorAll<HTMLButtonElement>('[data-watch-film]').forEach((watch) => {
+    const frame = watch.parentElement?.querySelector('iframe');
+    if (!frame) return;
+    const play = (url: string) => {
+      frame.src = url;
+      frame.dataset.watching = '';
+      watch.hidden = true;
+    };
+    watch.addEventListener('click', () => play(frame.dataset.watch!));
+    if (plain && reduced) play(frame.dataset.watch!.replace('autoplay=1', 'autoplay=0'));
+    else if (plain) frame.src = frame.dataset.src!;
+  });
 }
 
 /** Says whether it could. */
@@ -69,6 +112,9 @@ function run(root: HTMLElement): boolean {
     warm: 0,
     said: -1,
     named: -1,
+    /** it is to come up (on narrow screens, once it is on the screen), and how long until it does */
+    seen: true,
+    wait: 0,
   }));
   const n = items.length;
   const made = makeBands(canvas, items.map((i) => i.el?.querySelector('img') ?? null), () => wake());
@@ -79,7 +125,7 @@ function run(root: HTMLElement): boolean {
   /* ---------- sizes ---------- */
   const narrow = matchMedia('(max-width: 760px), (max-aspect-ratio: 4/5)');
   let W = 1, H = 1, rows = false, gap = 8, thin = 60, wide = 500;
-  let top = 0, range = 1; // where on the page the track starts, and how far it scrolls
+  let top = 0, range = 1; // how far the page is scrolled when the shelf comes to stand, and how far on it is
   let along = 1, across = 1;
   /** how many strips there are, and which is the first */
   let first = 0, count = n;
@@ -88,6 +134,12 @@ function run(root: HTMLElement): boolean {
     const before = [W, H, rows].join();
     rows = narrow.matches;
     root.style.removeProperty('--high');
+    if (rows) root.style.setProperty('--top', `${measure().toFixed(1)}px`);
+    else {
+      unpress();
+      root.style.removeProperty('--top');
+      root.style.removeProperty('--leave');
+    }
     W = Math.max(1, box.clientWidth);
     H = Math.max(1, box.clientHeight);
     if (rows) {
@@ -107,9 +159,14 @@ function run(root: HTMLElement): boolean {
     wide = clamp(W * 0.42, 400, 660); // (as in the stylesheet)
     root.style.setProperty('--thin', `${thin.toFixed(1)}px`);
     made.size(W, H, { rows, gap, round: clamp(6 + innerWidth * 0.007, 10, 20), most: clamp(along * 0.05, 18, 64) });
-    const t = track.getBoundingClientRect();
-    top = t.top + scrollY - (parseFloat(getComputedStyle(stage).top) || 0); // (it stays put under the site's header)
+    const t = track.getBoundingClientRect(), stick = parseFloat(getComputedStyle(stage).top) || 0;
+    top = t.top + scrollY - stick; // (it stays put under the site's header)
     range = Math.max(1, t.height - stage.offsetHeight);
+    if (rows) {
+      at.start = root.getBoundingClientRect().top + scrollY;
+      at.span = Math.max(1, top - at.start);
+      root.style.setProperty('--leave', `${(stick + stage.offsetHeight - head.offsetHeight).toFixed(1)}px`);
+    }
     items.forEach((it, i) => {
       if (it.kind !== 'film' || !it.inner) return;
       const f = full(i);
@@ -168,6 +225,105 @@ function run(root: HTMLElement): boolean {
     });
   };
 
+  /* ---------- on narrow screens: the text stays, what is said in it is pressed together ---------- */
+  // (the text stays at the top of the screen, so where it is measured is where it is seen)
+  const head = text.parentElement!;
+  const title = text.querySelector<HTMLElement>('[data-shelf-title]')!;
+  const lead = text.querySelector<HTMLElement>('[data-shelf-lead]')!;
+  /** the lines under the name, the story's paragraphs and the facts, from the top: where each starts and how
+      much it takes, down to the next; what fades in it (in a fact not its hairline, which stays, thinner,
+      until it is pressed flat), and what was last written on it */
+  const lines = [...root.querySelectorAll<HTMLElement>('[data-shelf-press] > *')].map((el) => ({
+    el,
+    fades: el.parentElement?.tagName === 'DL' ? [...el.children].filter((k): k is HTMLElement => k instanceof HTMLElement) : [el],
+    y: 0,
+    h: 0,
+    said: '',
+    o: -1,
+  }));
+  /** how far the page is scrolled where the text stays and once the pictures stand (`start`, `span`), the
+      name's height and what lies under it before what it is about (`name`, `under`), that one's height
+      (`lead`), how much smaller the two get (`k`, `kl`) and how much higher the lines start then (`less`),
+      where the lines start and how much they all take (`from`, `all`); how far it was along when last
+      written (`P`) */
+  const at = { start: 0, span: 1, name: 0, under: 0, lead: 0, k: 1, kl: 1, less: 0, from: 0, all: 1, P: -1 };
+  const unpress = () => {
+    at.P = -1;
+    title.style.removeProperty('transform');
+    lead.style.removeProperty('transform');
+    lines.forEach((l) => {
+      l.said = '';
+      l.o = -1;
+      l.el.style.removeProperty('transform');
+      l.el.style.removeProperty('visibility');
+      l.fades.forEach((f) => f.style.removeProperty('opacity'));
+    });
+  };
+  /** Measures it as it is, with nothing pressed, and says where the pictures may start once they stand. */
+  const measure = () => {
+    unpress();
+    const h = head.getBoundingClientRect().top, t = title.getBoundingClientRect(), l = lead.getBoundingClientRect();
+    at.name = t.height;
+    at.under = l.top - t.bottom;
+    at.lead = l.height;
+    at.k = clamp((TOP.title * innerHeight) / Math.max(1, t.height), TOP.least, 1);
+    at.kl = at.k < 1 ? Math.max(TOP.lead, at.k) : 1;
+    at.less = (1 - at.k) * (at.name + at.under) + (1 - at.kl) * at.lead;
+    const ys = lines.map((x) => x.el.getBoundingClientRect().top - h);
+    const end = lines.length ? lines[lines.length - 1].el.getBoundingClientRect().bottom - h : 0;
+    lines.forEach((x, i) => {
+      x.y = ys[i];
+      x.h = (i + 1 < lines.length ? ys[i + 1] : end) - ys[i];
+    });
+    at.from = ys[0] ?? 0;
+    at.all = Math.max(1, end - at.from);
+    return l.bottom - h - at.less + TOP.gap;
+  };
+  /** How far each line is pressed together (0 to 1) where `q` of all of them is: from the bottom up, each a
+      little later than the one under it (the pictures press from below), and all of them together just as
+      much as the pictures have come up. */
+  const pressing = (q: number) => {
+    const m = lines.length, w = 1 - PRESS.lag;
+    const of = (Q: number) => lines.map((_, i) => smooth(0, 1, (Q - (m > 1 ? (PRESS.lag * (m - 1 - i)) / (m - 1) : 0)) / w));
+    if (q <= 0 || q >= 1) return lines.map(() => (q <= 0 ? 0 : 1));
+    let lo = 0, hi = 1;
+    for (let j = 0; j < 24; j++) {
+      const mid = (lo + hi) / 2;
+      if (of(mid).reduce((a, v, i) => a + v * lines[i].h, 0) < q * at.all) lo = mid;
+      else hi = mid;
+    }
+    return of((lo + hi) / 2);
+  };
+  /** As the page is scrolled: from where the text stays to where the pictures stand, the name and what it
+      is about get a little smaller, and the lines under them are pressed together as far as the pictures
+      have come up (in rows only; written only where something changed). */
+  const press = () => {
+    if (!rows) return;
+    const P = clamp((scroll() - at.start) / at.span, 0, 1);
+    if (Math.abs(P - at.P) < 0.0005 && !((P === 0 || P === 1) && P !== at.P)) return;
+    at.P = P;
+    const e = smooth(0, 1, P), k = mix(1, at.k, e), kl = mix(1, at.kl, e);
+    title.style.transform = k < 0.9999 ? `scale(${k.toFixed(4)})` : '';
+    lead.style.transform = e > 0.0001 ? `translate(0,${(-(1 - k) * (at.name + at.under)).toFixed(2)}px) scale(${kl.toFixed(4)})` : '';
+    const p = pressing(P);
+    let y = at.from - e * at.less;
+    lines.forEach((x, i) => {
+      const c = 1 - p[i], dy = y - x.y;
+      y += x.h * c;
+      const said = c > 0.9999 && Math.abs(dy) < 0.05 ? '' : `translate(0,${dy.toFixed(2)}px) scale(1,${Math.max(c, 0.001).toFixed(4)})`;
+      if (said !== x.said) {
+        x.said = said;
+        x.el.style.transform = said;
+        x.el.style.visibility = c < 0.01 ? 'hidden' : '';
+      }
+      const o = Math.round(smooth(0.3, 0.8, c) * 100) / 100;
+      if (o !== x.o) {
+        x.o = o;
+        x.fades.forEach((f) => (f.style.opacity = o < 1 ? String(o) : ''));
+      }
+    });
+  };
+
   /* ---------- drawing ---------- */
   const speed = strings.map(() => 0);
   const place = () => {
@@ -197,9 +353,11 @@ function run(root: HTMLElement): boolean {
         }
         return;
       }
-      // a picture: shut it is as high as the shelf (in rows: as wide), open it has its own proportions
-      const own = rows ? f * band.ratio : f / band.ratio;
-      const s = it.kind === 'next' ? across : mix(across, Math.min(across, own), smooth(0.62, 1, t));
+      // a picture: shut or open it is as high as the shelf (in rows: as wide; the owner wanted every block
+      // of one height, and on phones of one width), so one that is larger than the room it gets loses a
+      // little at its sides (in rows at its top and bottom; the viewer shows all of it), and a film lies in
+      // the middle of its block
+      const s = across;
       band.from = (across - s) / 2;
       band.to = band.from + s;
       const pw = rows ? Math.max(s, w * band.ratio) : Math.max(w, s * band.ratio);
@@ -224,8 +382,8 @@ function run(root: HTMLElement): boolean {
           it.inner.style.visibility = o > 0.01 ? 'visible' : 'hidden';
         }
       }
-      // (its name is there once there is room for it)
-      const named = (1 - (rows ? smooth(0.1, 0.3, t) : smooth(0.25, 0.5, t))) * smooth(thin * 0.5, thin * 0.95, w);
+      // (its name is there once there is room for it, and it has come up)
+      const named = (1 - (rows ? smooth(0.1, 0.3, t) : smooth(0.25, 0.5, t))) * smooth(thin * 0.5, thin * 0.95, w) * smooth(0.6, 1, band.rise);
       if (it.name && Math.abs(named - it.named) > 0.004) {
         it.named = named;
         it.name.style.opacity = named.toFixed(3);
@@ -258,6 +416,10 @@ function run(root: HTMLElement): boolean {
       it.warm += (warm - it.warm) * (1 - Math.exp(-9 * dt));
       busy ||= Math.abs(warm - it.warm) > 0.01;
       const b = bands[i];
+      if (b.rise < 1 && it.seen) {
+        if ((it.wait -= dt) <= 0) b.rise = b.rise > 0.999 ? 1 : 1 - (1 - b.rise) * Math.exp(-COME.rate * dt);
+        busy = true;
+      }
       if (b.tex && b.lit < 1) {
         b.lit = Math.min(1, b.lit + dt / 0.6);
         busy = true;
@@ -284,20 +446,28 @@ function run(root: HTMLElement): boolean {
       if (!it.el) return;
       it.el.classList.toggle('is-open', i === active);
       it.el.dataset.cursor = i === active ? (it.kind === 'next' ? 'Next' : it.kind === 'film' ? '' : 'Zoom') : 'Open';
-      // (a film is fetched when it is the next to open)
+      // (a film is fetched when it is the next to open; one that was being watched goes quiet again once
+      // it has shut, or it would go on to be heard)
       if (it.frame && !it.frame.src && Math.abs(i - active) < 2) it.frame.src = it.frame.dataset.src!;
+      if (it.frame && i !== active && it.frame.hasAttribute('data-watching')) {
+        it.frame.removeAttribute('data-watching');
+        it.frame.src = it.frame.dataset.src!;
+        it.el.querySelector<HTMLElement>('[data-watch-film]')?.removeAttribute('hidden');
+      }
     });
     // (one that opens under a resting pointer: the cursor is to say so)
     items[hover]?.el?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
   };
-  /** The scrolling is shared out: each gets a turn of it (in rows the first and the last a shorter one). */
+  /** The scrolling is shared out: each gets a turn of it (in rows the first and the last a shorter one:
+      `less` is what the first has less, `last` what the last has). */
   const turns = () => {
-    const less = rows ? PHONE.less : 0;
-    return { less, all: count - 2 * less };
+    const less = rows ? PHONE.first : 0, last = rows ? PHONE.last : 0;
+    return { less, last, all: count - less - last };
   };
   let aim = -1, aimed = 0; // the one that was asked for, until the page has been scrolled to it (in rows)
   let since = -PHONE.stay, later = 0;
   const follow = () => {
+    press();
     const { less, all } = turns();
     let i = first + Math.min(count - 1, Math.floor(clamp((scroll() - top) / range, 0, 1) * all + less));
     if (i === aim) aim = -1;
@@ -313,8 +483,8 @@ function run(root: HTMLElement): boolean {
     wake();
   };
   const go = (i: number) => {
-    const { less, all } = turns();
-    const turn = (Math.max(i - first, less) + Math.min(i - first + 1, count - less)) / 2; // (the middle of it)
+    const { less, last, all } = turns();
+    const turn = (Math.max(i - first, less) + Math.min(i - first + 1, count - last)) / 2; // (the middle of it)
     const y = top + (range * (turn - less)) / all;
     if (rows) {
       aim = i;
@@ -345,7 +515,28 @@ function run(root: HTMLElement): boolean {
     },
     true,
   );
+  // Back to the start, where the text is: side by side a click on its strip, all the way on the left, once
+  // it has shut (it lies under the text's own box, which lets the pointer through); in rows a click on the
+  // name, which stays at the top of the screen
   spine.addEventListener('click', () => active !== 0 && go(0));
+  box.addEventListener('click', (e) => {
+    if (rows || active === 0 || e.target !== canvas) return;
+    if (e.clientX - box.getBoundingClientRect().left < strings[1].x) go(0);
+  });
+  box.addEventListener('pointermove', (e) => {
+    if (rows || e.pointerType !== 'mouse') return;
+    const back = active !== 0 && e.target === canvas && e.clientX - box.getBoundingClientRect().left < strings[1].x;
+    if (back === 'cursor' in canvas.dataset) return;
+    // (the cursor says so; it reads its label as the pointer comes over something)
+    if (back) canvas.dataset.cursor = 'Back';
+    else delete canvas.dataset.cursor;
+    canvas.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
+  });
+  title.addEventListener('click', () => {
+    if (!rows || scroll() - at.start < 2) return;
+    if (lenis) lenis.scrollTo(at.start, { duration: 1.1 });
+    else scrollTo({ top: at.start, behavior: 'smooth' });
+  });
   let last = -1;
   box.addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'mouse') return;
@@ -423,11 +614,35 @@ function run(root: HTMLElement): boolean {
     }
   }).observe(stage);
   loadAll();
-  // they come in from the far side, one after another
-  strings.forEach((s, k) => {
-    s.x = s.was = k <= first ? -gap / 2 : along + gap / 2;
-    late[k] = 0.12 + (k - first) * 0.07;
-  });
+  // they come in one after another: side by side from the far side; on top of each other each comes up from
+  // its own lower edge, once it is well on the screen
+  if (rows) {
+    settle();
+    const io = new IntersectionObserver(
+      (entries) => {
+        let turn = 0; // (those that come on the screen together)
+        entries.forEach((e) => {
+          const it = items.find((it) => it.el === e.target);
+          if (!e.isIntersecting || !it) return;
+          io.unobserve(e.target);
+          it.seen = true;
+          it.wait = (up ? 0.05 : 0.12) + turn++ * COME.next;
+        });
+        wake();
+      },
+      { rootMargin: '0px 0px -10% 0px' },
+    );
+    items.forEach((it, i) => {
+      if (i < first || !it.el) return;
+      bands[i].rise = 0;
+      it.seen = false;
+      io.observe(it.el);
+    });
+  } else
+    strings.forEach((s, k) => {
+      s.x = s.was = k <= first ? -gap / 2 : along + gap / 2;
+      late[k] = 0.12 + (k - first) * 0.07;
+    });
   goal();
   loose = slack;
   place();
@@ -437,6 +652,7 @@ function run(root: HTMLElement): boolean {
       // (on arrival, behind the wave of the intro)
       const line = passes(box) && passes(items[1].el!) * 0.8;
       late.forEach((_, k) => (late[k] += line));
+      items.forEach((it) => it.seen && (it.wait += line));
       up = true;
       wake();
     });

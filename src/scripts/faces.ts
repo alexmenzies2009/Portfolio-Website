@@ -1,7 +1,9 @@
 // One face in ten materials (Playground): ten pictures of the same face, cut into strips that lie side
 // by side, so that together they make one. Each shows its part of the picture in its place, wherever
 // its sides are: when one opens, its sides run over the face and leave all of it in that material.
-// The pointer (or a finger) goes through them; left alone they open by themselves now and then.
+// The pointer (or a finger) goes through them; left alone they open by themselves now and then, the
+// face as it is first (`data-faces-first`), once the face has been seen in its pieces; out of view
+// they shut again, and it starts over.
 //
 // The strips and their strings are drawn by bands.ts. Without WebGL or with reduced motion the
 // stylesheet cuts the face together (playground.astro).
@@ -12,8 +14,9 @@ import { makeBands, warm } from './bands';
 const MOVE = { k: 62, c: 12.4 };
 /** how much of the stage the open one takes */
 const BIG = 0.7;
-/** left alone: how long the face stays in pieces, and how long one of them stays open (seconds) */
-const STAY = { pieces: 2.6, open: 1.9 };
+/** left alone: how long the face stays in pieces (at first, once most of it is in view; then), and how
+ * long one of them stays open (seconds) */
+const STAY = { first: 1.5, pieces: 2.6, open: 1.9 };
 /** the pictures: how much wider than high they are, and how much of their width the head takes */
 const PIC = { shape: 2064 / 1536, head: 0.42 };
 
@@ -128,15 +131,27 @@ function run(root: HTMLElement, canvas: HTMLCanvasElement): boolean {
     names.forEach((el, k) => el.classList.toggle('is-on', k === i));
     wake();
   };
-  let turn = 2;
+  /** the one that opens first */
+  const lead = clamp(Number(root.dataset.facesFirst) || 0, 0, n - 1);
+  let turn = -1, seen = false;
   const wait = () => {
     next?.kill();
-    if (held || !visible) return;
-    next = gsap.delayedCall(active < 0 ? STAY.pieces : STAY.open, () => {
-      if (active < 0) open((turn = (turn + 3) % n));
+    if (held || !visible || !seen) return;
+    next = gsap.delayedCall(active >= 0 ? STAY.open : turn < 0 ? STAY.first : STAY.pieces, () => {
+      if (active < 0) open((turn = turn < 0 ? lead : (turn + 3) % n));
       else open(-1);
       wait();
     });
+  };
+  /** Out of view: shut, at once, and start over. */
+  const reset = () => {
+    if (held) return;
+    turn = -1;
+    open(-1);
+    const to = goal();
+    strings.forEach((s, k) => (s.x = s.was = to[k]));
+    speed.fill(0);
+    made.draw();
   };
   let last = -1;
   const at = (e: PointerEvent) => {
@@ -192,12 +207,25 @@ function run(root: HTMLElement, canvas: HTMLCanvasElement): boolean {
   new IntersectionObserver(([e]) => {
     visible = e.isIntersecting;
     if (visible) wake();
-    else if (running) {
-      running = false;
-      gsap.ticker.remove(tick);
+    else {
+      if (running) {
+        running = false;
+        gsap.ticker.remove(tick);
+      }
+      seen = false;
+      reset();
     }
     wait();
   }).observe(root);
+  // (it opens the first only once most of it is in view: it is to be seen whole before)
+  new IntersectionObserver(
+    ([e]) => {
+      if (!e.isIntersecting || seen) return;
+      seen = true;
+      wait();
+    },
+    { threshold: 0.6 },
+  ).observe(root);
   loadAll();
   return true;
 }

@@ -13,7 +13,9 @@
 //   it is drawn once, still.
 // - While a page opens, the top of it can be spread out over the whole screen (`spread`): the rings run on
 //   over the rest of the page, which is black until they have got there. Where the page is scrolled
-//   meanwhile the canvas goes along, and the rings are as much further out.
+//   meanwhile the canvas goes along, and the rings are as much further out. Behind the edge of a page's
+//   opening (`trail`) come the pointer's three rings, cyan, yellow and pink: each follows it a little
+//   slower, so they part where it runs fast and lie on top of each other, white, where it is slow.
 // lines.ts (the top of every page, and the next project), lines-about.ts (whose water lies still),
 // lines-contact.ts and menu.ts use it.
 import { gsap, reduced, lenis, finePointer } from './motion';
@@ -28,6 +30,10 @@ const PACE = 0.35;
 const SINK = 0.08;
 /** no drops fall until the pointer has left the water alone for this long (seconds) */
 const CALM = 2.5;
+/** The pointer's three rings at the edge of a page's opening (`trail`): how far behind it the cyan, the
+    yellow and the pink one keep (seconds: each follows it as the cursor's rings follow the pointer, so
+    the faster it runs the further apart they are), and over how many px from the logo they come up. */
+const TRAIL = { behind: [0.006, 0.03, 0.054], from: 40 };
 
 export type Box = [x: number, y: number, w: number, h: number];
 export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -59,12 +65,17 @@ uniform float uDrawn;      // how far out they have been drawn (the opening)
 uniform vec2 uStir;        // how far the water pushes (0: it is still), and how far it can at most
 uniform float uBand;       // how broad a wave is
 uniform float uGone;       // how far out a sheet has dissolved (below 0: it has not)
+uniform vec4 uTrail;       // the pointer's rings behind an opening's edge: how far out the cyan, the yellow
+                           // and the pink one are, and how bright they are (0: not there)
 uniform sampler2D uWater;
 
 const vec3 WHITE = vec3(.929, .918, .894), BLACK = vec3(.047, .047, .051);
 // the three plates: in light, on black; in ink, on paper
 const vec3 C0 = vec3(.098, .827, .878), Y0 = vec3(1., .8, .302), P0 = vec3(1., .478, .761);
 const vec3 C1 = vec3(0., .6, .74), Y1 = vec3(.98, .74, .0), P1 = vec3(.9, .1, .5);
+// the pointer's three rings, at the edge of an opening: how thick they are, and how far their glow
+// reaches (px)
+const vec2 TRAIL = vec2(2., 7.);
 
 float grow = 1.;              // how far the lines have grown here (0: hairlines)
 float ends = 1.;              // how near the stage's top or bottom edge this is (0: at it)
@@ -179,6 +190,16 @@ void main() {
   o *= clamp(since * uDpr, 0., 1.);
   o += vec4(vec3(.0353, .0353, .0392), 1.) * veil * (1. - o.a);
 
+  if (uTrail.w > 0. && uLight < .5) {
+    // the pointer's three rings trail the opening's edge, each a little further behind: they part
+    // where it runs fast and lie on top of each other where it is slow, one white ring (screened, as
+    // the cursor's are)
+    vec3 off = abs(from - uTrail.xyz);
+    vec3 k = (clamp((TRAIL.x * .5 - off) * uDpr + .5, 0., 1.) + exp(-off * off / (TRAIL.y * TRAIL.y)) * .32) * uTrail.w;
+    vec3 rgb = 1. - (1. - k.x * C0) * (1. - k.y * Y0) * (1. - k.z * P0);
+    o = vec4(o.rgb + rgb * (1. - o.rgb), o.a + max(k.x, max(k.y, k.z)) * (1. - o.a));
+  }
+
 #ifdef SHEET
   // a sheet lies under it all. It dissolves the way the intro does: behind a wave it breaks up into
   // rings, thinner and thinner, and light runs along the crest
@@ -193,7 +214,7 @@ void main() {
 #endif
 }`;
 
-const UNIFORMS = ['uView', 'uHigh', 'uPage', 'uMid', 'uClear', 'uFade', 'uGrow', 'uWave', 'uGrid', 'uDpr', 'uTime', 'uLight', 'uGap', 'uTurn', 'uDrawn', 'uStir', 'uBand', 'uGone', 'uWater'];
+const UNIFORMS = ['uView', 'uHigh', 'uPage', 'uMid', 'uClear', 'uFade', 'uGrow', 'uWave', 'uGrid', 'uDpr', 'uTime', 'uLight', 'uGap', 'uTurn', 'uDrawn', 'uStir', 'uBand', 'uGone', 'uTrail', 'uWater'];
 
 /* ---------- pictures: one on show, and one a wave is bringing in ---------- */
 /** Their GLSL, for a stage's `tone`: `pictures(s, seen)` is the colour of their lines, and how thick
@@ -457,6 +478,8 @@ export interface Spec {
   still?: boolean;
   /** it is drawn on a sheet of its own, black, over the page (the menu) */
   sheet?: boolean;
+  /** the pointer's three rings trail the edge of its opening (a page's) */
+  trail?: boolean;
   /** there is a new context: make its textures */
   fresh?(e: Engraving): void;
   /** its size is known, or has changed: say where the middle of the rings is, measure, paint */
@@ -692,6 +715,8 @@ export async function engrave(root: HTMLElement, canvas: HTMLCanvasElement, spec
   };
 
   /* ---------- drawing ---------- */
+  const trail = [0, 0, 0]; // how far out the pointer's rings are, behind the edge of the opening
+  let trailed = 0; // when they last moved
   function draw() {
     if (!able) return;
     const time = gsap.ticker.time; // the same for every stage, so their rings meet
@@ -704,8 +729,16 @@ export async function engrave(root: HTMLElement, canvas: HTMLCanvasElement, spec
     gl.uniform1f(u.uTime, reduced ? 0 : time % 3600);
     gl.uniform1f(u.uTurn, reduced ? 0 : (time * PACE + e.state.turn) % 1);
     slide();
-    gl.uniform1f(u.uDrawn, e.state.drawn + most);
+    const front = e.state.drawn + most;
+    gl.uniform1f(u.uDrawn, front);
     gl.uniform1f(u.uGone, e.state.gone);
+    if (spec.trail) {
+      const dt = Math.min(0.05, Math.max(0, time - trailed));
+      trailed = time;
+      const on = !reduced && front < 1e5;
+      trail.forEach((r, k) => (trail[k] = on ? r + (front - r) * (1 - Math.exp(-dt / TRAIL.behind[k])) : 0));
+      gl.uniform4f(u.uTrail, trail[0], trail[1], trail[2], on ? clamp(front / TRAIL.from, 0, 1) : 0);
+    }
     const push = clamp(e.vw / 900, 0.6, 1); // (gentler where everything is smaller)
     gl.uniform2f(u.uStir, stirred ? STIR * push : 0, MOST * push);
     gl.uniform1f(u.uLight, html.dataset.theme === 'light' ? 1 : 0);

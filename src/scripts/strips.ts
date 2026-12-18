@@ -1,16 +1,19 @@
 // The work section of the home page: project covers as strips side by side. Shut, a strip is dark and grey
 // with the project's name up its side, like the spine of a book; the one under the pointer swells open
 // in colour. The edges between them are strings: they lag behind as they move, swing to a stop, and
-// give when the pointer crosses them. Left alone, the strips open one after another by themselves.
-// On touch screens the stage stays put while the page scrolls on, and that opens them; on narrow
-// ones they lie on top of each other.
+// give when the pointer crosses them. Only the open one is in colour: the one before goes grey at once,
+// long before it has shut. Where the pointer comes onto one, a ring runs out through it along which
+// the picture is engraved for a moment, as on every other picture (bands.ts). Left alone, the strips
+// open one after another by themselves. They come up from the bottom, one after another: side by side
+// each grows up from the foot of the stage, on top of each other (narrow screens) each from its own
+// lower edge. On touch screens the stage stays put while the page scrolls on, and that opens them.
 //
 // How it works: one WebGL2 canvas draws the pictures, a rectangle per strip that its shader cuts out
 // along two bent edges. The links are real ones and lie over it, moved along with their strips (only
 // transforms); each covers the ones before it, so what can be clicked is what is seen. Nothing runs
 // while nothing moves or the section is off screen. Without WebGL or with reduced motion this stays
 // out of it altogether: then it is a plain accordion (WorkStrips.astro).
-import { gsap, ScrollTrigger, reduced } from './motion';
+import { gsap, ScrollTrigger, lenis, reduced } from './motion';
 
 /** how much of the stage the open strip takes: side by side, on top of each other */
 const SHARE = { columns: 0.56, rows: 0.46 };
@@ -20,6 +23,11 @@ const STAY = 3.6;
 const OPEN = { k: 70, c: 13.5 };
 /** the strings: how strong, how damped, and how far they lag behind */
 const STRING = { k: 190, c: 5.5, lag: 0.045 };
+/** how fast a strip takes its colour, and loses it (a second) */
+const HUE = { on: 7, off: 16 };
+/** the ring that runs out through a picture: how long it takes (seconds), how broad it is, from one of
+    its lines to the next (px); as in bands.ts */
+const RING = { time: 1.4, band: 210, gap: 5.6 };
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
@@ -44,13 +52,18 @@ uniform vec2 uEdge;        // where the strip's two edges are
 uniform vec4 uBend;        // how far they are bent, and where along them (0 to 1) the most
 uniform float uRound;      // its corners
 uniform float uRise;       // how far it has come up (0 to 1)
-uniform float uOpen;       // 0: shut, 1: open
+uniform float uHue;        // 0: grey and dark, 1: in colour
 uniform vec2 uPic, uShift; // the picture: its size, and how far it is moved (px)
 uniform float uLit;        // the picture fades in once it is there
 uniform float uRush;       // how far its red and blue part as it swells
+uniform vec4 uRing;        // where a ring runs out from (px), how far it has got, how strong it is (0: there is none)
 uniform float uDpr;
 uniform sampler2D uTex;
 
+float line(float at, float thick) {
+  float off = abs(fract(at) - .5) * ${RING.gap.toFixed(1)};
+  return clamp((thick * ${(RING.gap / 2).toFixed(2)} - off) * uDpr + .5, 0., 1.);
+}
 // a string, fixed at both ends
 float bow(float v, float at) {
   return sin(1.5708 * (v < at ? v / at : (1. - v) / (1. - at)));
@@ -61,16 +74,18 @@ void main() {
   float v = clamp(vP.y / across, 0., 1.);
   float a = uEdge.x + uBend.x * bow(v, uBend.z);
   float b = uEdge.y + uBend.y * bow(v, uBend.w);
+  float centre = (a + b) * .5; // (the picture keeps to it as the strip comes up)
+  // coming up: side by side from the foot of the stage, on top of each other from its own lower edge
+  if (uRows > .5) a = mix(b, a, uRise);
   float from = uRows > .5 ? 0. : across * (1. - uRise);
-  float to = uRows > .5 ? across * uRise : across;
-  vec2 mid = vec2(a + b, from + to) * .5, size = vec2(b - a, to - from) * .5;
+  vec2 mid = vec2(a + b, from + across) * .5, size = vec2(b - a, across - from) * .5;
   float r = min(uRound, min(size.x, size.y));
   vec2 q = abs(vP - mid) - size + r;
   float cover = clamp(.5 - (length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r) * uDpr, 0., 1.);
   if (cover <= 0.) discard;
 
   // the picture keeps to the middle of the strip, bent as it is
-  vec2 off = vec2(vP.x - mid.x, vP.y - across * .5);
+  vec2 off = vec2(vP.x - centre, vP.y - across * .5);
   if (uRows > .5) off = off.yx;
   vec2 uv = .5 + (off + uShift) / uPic;
   vec2 rush = uRows > .5 ? vec2(0., uRush) : vec2(uRush, 0.);
@@ -83,10 +98,26 @@ void main() {
   // open: in colour, darker at the bottom, behind its name
   float down = uRows > .5 ? clamp((vP.x - a) / max(1., b - a), 0., 1.) : v;
   vec3 open = c * mix(1., .26, smoothstep(.46, 1., down));
-  o = vec4(mix(vec3(.071, .071, .075), mix(shut, open, smoothstep(.06, .8, uOpen)), uLit) * cover, cover);
+  // along the ring it is engraved for a moment, in lines that part into the three plates
+  if (uRing.w > 0.) {
+    vec2 d = (uRows > .5 ? vP.yx : vP) - uRing.xy;
+    float far = max(length(d), 1.);
+    float x = (uRing.z - far) / ${RING.band.toFixed(1)};
+    if (x > 0. && x < 1.) {
+      float deep = smoothstep(0., .2, x) * (1. - smoothstep(.28, 1., x)) * uRing.w;
+      vec3 there = texture(uTex, uv - d / far * deep * 9. / uPic).rgb;
+      float thick = mix(1.15, .14 + .48 * smoothstep(.02, .85, dot(there, vec3(.3, .59, .11))), deep);
+      float at = far / ${RING.gap.toFixed(1)}, part = deep * .13;
+      vec3 l = vec3(line(at - part, thick), line(at, thick), line(at + part, thick));
+      float all = min(l.r, min(l.g, l.b)), any = max(l.r, max(l.g, l.b));
+      vec3 plates = (1. - (1. - l.r * vec3(.098, .827, .878)) * (1. - l.g * vec3(1., .8, .302)) * (1. - l.b * vec3(1., .478, .761))) * max(max(there.r, max(there.g, there.b)), .35);
+      open = mix(plates, there, all / max(any, .001)) * any;
+    }
+  }
+  o = vec4(mix(vec3(.071, .071, .075), mix(shut, open, uHue), uLit) * cover, cover);
 }`;
 
-const UNIFORMS = ['uStage', 'uSpan', 'uRows', 'uEdge', 'uBend', 'uRound', 'uRise', 'uOpen', 'uPic', 'uShift', 'uLit', 'uRush', 'uDpr', 'uTex'] as const;
+const UNIFORMS = ['uStage', 'uSpan', 'uRows', 'uEdge', 'uBend', 'uRound', 'uRise', 'uHue', 'uPic', 'uShift', 'uLit', 'uRush', 'uRing', 'uDpr', 'uTex'] as const;
 
 export function initStrips() {
   const root = document.querySelector<HTMLElement>('[data-strips]');
@@ -126,6 +157,8 @@ function run(root: HTMLElement, stage: HTMLElement, canvas: HTMLCanvasElement): 
     /** 0 is shut, 1 is open; and how fast that changes */
     open: 0,
     v: 0,
+    /** how far it is in colour */
+    hue: 0,
     rise: 0,
     lit: 0,
     tex: null as WebGLTexture | null,
@@ -140,6 +173,8 @@ function run(root: HTMLElement, stage: HTMLElement, canvas: HTMLCanvasElement): 
       each is and was, how far it is pulled (px) and where along it, and how fast that changes. */
   const strings = Array.from({ length: n + 1 }, () => ({ x: 0, was: 0, pull: 0, v: 0, at: 0.5 }));
   let active = -1; // the open one
+  /** the strip a ring runs through (-1: none), where from (on the stage, px), how far it has to go, how far it has got (0 to 1) */
+  const ring = { i: -1, x: 0, y: 0, far: 1, t: 0 };
 
   /* ---------- set-up ---------- */
   let u = {} as Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>;
@@ -248,7 +283,13 @@ function run(root: HTMLElement, stage: HTMLElement, canvas: HTMLCanvasElement): 
     strips.forEach((s, i) => {
       s.v += (((i === active ? 1 : 0) - s.open) * OPEN.k - s.v * OPEN.c) * dt;
       s.open += s.v * dt;
+      const on = i === active ? 1 : 0;
+      s.hue += (on - s.hue) * (1 - Math.exp(-(on ? HUE.on : HUE.off) * dt));
     });
+    if (ring.i >= 0) {
+      ring.t += dt / (RING.time * clamp(ring.far / 520, 0.85, 1.35));
+      if (ring.t >= 1) ring.i = -1;
+    }
     lay();
     for (let k = 1; k < n; k++) {
       const s = strings[k];
@@ -291,14 +332,17 @@ function run(root: HTMLElement, stage: HTMLElement, canvas: HTMLCanvasElement): 
       gl.uniform2f(u.uPic, pw, ph);
       gl.uniform2f(u.uShift, x + look.x * w * 0.016 * open, y + look.y * h * 0.016 * open);
       gl.uniform1f(u.uRise, s.rise);
-      gl.uniform1f(u.uOpen, open);
+      gl.uniform1f(u.uHue, clamp(s.hue, 0, 1));
       gl.uniform1f(u.uLit, s.lit);
       gl.uniform1f(u.uRush, clamp(s.v * 0.0012, -0.008, 0.008));
+      const gone = Math.sin((Math.PI / 2) * ring.t);
+      gl.uniform4f(u.uRing, ring.x, ring.y, gone * (ring.far + RING.band), i === ring.i ? 1 - 0.55 * gone : 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     });
   };
   const still = () =>
-    strips.every((s, i) => Math.abs(s.v) < 0.002 && Math.abs((i === active ? 1 : 0) - s.open) < 0.0005) &&
+    ring.i < 0 &&
+    strips.every((s, i) => Math.abs(s.v) < 0.002 && Math.abs((i === active ? 1 : 0) - s.open) < 0.0005 && Math.abs((i === active ? 1 : 0) - s.hue) < 0.002) &&
     strings.every((s) => Math.abs(s.pull) < 0.1 && Math.abs(s.v) < 1) &&
     Math.abs(look.toX - look.x) + Math.abs(look.toY - look.y) < 0.004;
 
@@ -412,11 +456,24 @@ function run(root: HTMLElement, stage: HTMLElement, canvas: HTMLCanvasElement): 
     }
     wake();
   });
+  // (a ring where the pointer comes onto one; not while the page is scrolled under it)
+  let ringing = 0;
+  const sendRing = (i: number, x: number, y: number) => {
+    clearTimeout(ringing);
+    ringing = window.setTimeout(() => {
+      if (active !== i || !strips[i].tex) return;
+      if (Math.abs(lenis?.velocity ?? 0) > 2) return;
+      const far = rows ? Math.hypot(Math.max(x, W - x), big) : Math.hypot(big, Math.max(y, H - y));
+      Object.assign(ring, { i, x, y, far: Math.min(far, Math.hypot(W, H)), t: 0 });
+      wake();
+    }, 70);
+  };
   strips.forEach((s, i) => {
     s.el.addEventListener('pointerenter', (e) => {
       if (e.pointerType === 'touch') return;
       open(i);
       tint(s.link.dataset.tint);
+      if (e.pointerType === 'mouse' && up) sendRing(i, e.pageX - left, e.pageY - top);
     });
     s.link.addEventListener('focus', () => {
       if (!s.link.matches(':focus-visible')) return;

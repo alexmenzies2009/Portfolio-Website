@@ -2,8 +2,9 @@
 // page instead of a canvas.
 //
 // `stretch` (rows): pictures in rows of one height. They come as spines, thin and grey like books on a
-// shelf, here and there along the row, and stretch out over all of it, in no particular order; the one
-// under the pointer swells and its neighbours make room. The sides of a picture are strings: they lag
+// shelf, here and there along the row, and stretch out over all of it, in no particular order (or, `up`,
+// each comes up from the bottom at its full width, grey, and takes its colour); the one under the pointer
+// swells and its neighbours make room. The sides of a picture are strings: they lag
 // behind as they move, swing to a stop, and give when the pointer crosses them. While a page opens they
 // wait for the line that runs over it (opening.ts). The Playground's pieces and the services' projects (the
 // work page's grid is drawn on a canvas: covers.ts).
@@ -41,6 +42,9 @@ export interface Options {
   window: boolean;
   /** the spring it unfolds on */
   spring: { k: number; c: number };
+  /** they come up from the bottom at their full width when they are seen, instead of unfolding (as the work
+   * does on phones) */
+  up: boolean;
 }
 
 type Pic = {
@@ -103,7 +107,7 @@ export function outline(w: number, h: number, from: number, l: number, lAt: numb
 }
 
 export function stretch(root: HTMLElement, options: Partial<Options> = {}) {
-  const o: Options = { more: 0.5, spine: 14, seen: true, random: true, stagger: 0.085, window: false, spring: UNFOLD, ...options };
+  const o: Options = { more: 0.5, spine: 14, seen: true, random: true, stagger: 0.085, window: false, spring: UNFOLD, up: false, ...options };
   let rows: Row[] = [];
   let round = 14;
   let on = false;
@@ -145,7 +149,7 @@ export function stretch(root: HTMLElement, options: Partial<Options> = {}) {
       const row = rows[rows.length - 1];
       const last = row.pics[row.pics.length - 1];
       if (last) row.gap = x - last.x - last.w;
-      row.pics.push({ el, frame, img: frame.querySelector<HTMLElement>('img, video'), cap: el.querySelector<HTMLElement>('[data-stretch-cap]'), end: el.querySelector<HTMLElement>('[data-stretch-end]'), x, w, out: folded ? 0 : 1, outV: 0, rise: folded && o.seen ? 0.06 : 1, open: 0, openV: 0, wait: 0, thin: false });
+      row.pics.push({ el, frame, img: frame.querySelector<HTMLElement>('img, video'), cap: el.querySelector<HTMLElement>('[data-stretch-cap]'), end: el.querySelector<HTMLElement>('[data-stretch-end]'), x, w, out: folded && !o.up ? 0 : 1, outV: 0, rise: folded && o.seen ? (o.up ? 0 : 0.06) : 1, open: 0, openV: 0, wait: 0, thin: false });
     }
     rows.forEach((row) => {
       const first = row.pics[0], last = row.pics[row.pics.length - 1];
@@ -234,7 +238,7 @@ export function stretch(root: HTMLElement, options: Partial<Options> = {}) {
         return void (busy = true);
       }
       const out = row.folded ? 0 : 1, open = i === row.on ? 1 : 0;
-      if (!row.folded || !o.seen) p.rise += (1 - p.rise) * (1 - Math.exp(-11 * dt));
+      if (!row.folded || !o.seen) p.rise += (1 - p.rise) * (1 - Math.exp(-(o.up ? 6.3 : 11) * dt));
       // (once it has come up)
       if (p.rise > 0.55 || row.folded) {
         p.outV += ((out - p.out) * o.spring.k - p.outV * o.spring.c) * dt;

@@ -5,8 +5,8 @@
 //
 // A stage ([data-lines]) has a title ([data-lines-name]) and pictures (data-shows):
 // - On the home page Alex's portrait first; every few seconds a wave runs out from the logo and
-//   leaves another picture behind it, one of the projects, then Alex again. A click or a tap sends a
-//   wave from right there. What is to be said about a picture ([data-lines-show]) comes with it.
+//   leaves another picture behind it: two of the projects, then Alex again (`AWAY`). A click or a tap
+//   sends a wave from right there. What is to be said about a picture ([data-lines-show]) comes with it.
 // - The other pages have a title only.
 // Only the pages kept as backups (local only) still use these:
 // - Pictures that come one after the other (data-round; /playground-classic).
@@ -20,7 +20,9 @@ import { setsOut } from './opening';
 import { clamp, compose, engrave, fontsReady, hang, logoSpot, near, setLine, PICTURES, PICTURE_UNIFORMS, type Box, type Engraving } from './engrave';
 
 /** how long each picture stays (seconds): the first one, the others */
-const STAY = { first: 6.5, other: 4.8 };
+const STAY = { first: 5.4, other: 3.9 };
+/** how many of the others come one after the other before the first comes again */
+const AWAY = 2;
 /** the head of Alex's portrait: how high it is at the most (against the stage's height, and against its
     width), how far down its top is (upright screens, others), and how far down it the middle of the face is */
 const HEAD = { tall: 0.567, wide: 0.866, top: [0.13, 0.1], face: 0.624 };
@@ -157,7 +159,10 @@ async function stage(root: HTMLElement, later: boolean) {
     return [face.x - w * fx, face.y - h * fy, w, h];
   };
   let held = 0; // how long the picture has been on show
-  let upNext = 1; // the one whose turn it is after the first
+  let upNext = 1; // the other whose turn it is
+  let away = 0; // how many others have come since the first
+  /** The picture after this one. */
+  const following = () => (round ? (album!.a + 1) % shows.length : album!.a && away >= AWAY ? 0 : upNext);
   let still = false; // the pointer rests on the picture's link: it stays
   const caption = (i: number) => links.forEach((el) => el.classList.toggle('is-on', Number(el.dataset.linesShow) === i));
   /** A wave brings in a picture (-1: it only runs). */
@@ -168,6 +173,7 @@ async function stage(root: HTMLElement, later: boolean) {
     if (links.length) caption(-1);
     if (links.length) gsap.delayedCall(0.75, caption, [i]);
     if (i > 0) upNext = (i % (shows.length - 1)) + 1;
+    away = i > 0 ? away + 1 : 0;
   };
 
   const e: Engraving | null = await engrave(
@@ -181,6 +187,7 @@ async function stage(root: HTMLElement, later: boolean) {
       grow: later ? [1.04, 0.72, -0.4, -0.5] : undefined,
       rain: later || pic ? undefined : [4.5, 8],
       still: later,
+      trail: !later,
       fresh({ gl, at }) {
         gl.uniform1i(at('uName'), 1);
         gl.uniform1i(at('uNew'), 5);
@@ -212,7 +219,7 @@ async function stage(root: HTMLElement, later: boolean) {
         if (later || pic || shows.length < 2 || e.state.drawn < 1e6 || e.wave.strong || still || e.scroll > e.vh * 0.5 || !album) return;
         held += dt;
         if (held < (shows[album.a].stay ?? (album.a ? STAY.other : STAY.first))) return;
-        const to = round ? (album.a + 1) % shows.length : album.a ? 0 : upNext;
+        const to = following();
         if (album.has(to)) bring(e, to, e.mid.x, e.mid.y);
         else held = 0;
       },
@@ -264,8 +271,9 @@ async function stage(root: HTMLElement, later: boolean) {
   if (!later) {
     root.addEventListener('click', (ev) => {
       if (reduced || (ev.target instanceof Element && ev.target.closest('a, button'))) return;
-      // the picture after this one, of those that are in
-      const next = pic ? undefined : shows.map((_, n) => (album!.a + n + 1) % shows.length).find((i) => i !== album!.a && album!.has(i));
+      // the picture after this one, or (not in yet) the next of those that are
+      const to = following();
+      const next = pic ? undefined : album!.has(to) ? to : shows.map((_, n) => (album!.a + n + 1) % shows.length).find((i) => i !== album!.a && album!.has(i));
       bring(e, next ?? -1, ev.pageX, ev.pageY - e.top);
     });
   }

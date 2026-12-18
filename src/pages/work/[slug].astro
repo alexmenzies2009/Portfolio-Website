@@ -35,10 +35,18 @@ const toolList = tools.map((name) => {
   return { name, svg: hit ? (icons[`../../assets/stack/${hit.icon}.svg`] ?? '') : '' };
 });
 
+// The film plays by itself, without sound and round and round, its controls hidden (`quiet`); a click on
+// it loads it again as it is to be watched, with its controls and its sound (`watch`; shelf.ts)
 const embed = video
   ? video.provider === 'youtube'
-    ? `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&mute=1&loop=1&playlist=${video.id}&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3`
-    : `https://player.vimeo.com/video/${video.id}?muted=1&autoplay=1&autopause=0&loop=1&dnt=1`
+    ? {
+        quiet: `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&mute=1&loop=1&playlist=${video.id}&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3&controls=0&disablekb=1&fs=0`,
+        watch: `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&loop=1&playlist=${video.id}&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3`,
+      }
+    : {
+        quiet: `https://player.vimeo.com/video/${video.id}?muted=1&autoplay=1&autopause=0&loop=1&dnt=1&controls=0&title=0&byline=0&portrait=0`,
+        watch: `https://player.vimeo.com/video/${video.id}?autoplay=1&autopause=0&loop=1&dnt=1`,
+      }
   : null;
 
 const full = async (img: ImageMetadata) => (await getImage({ src: img, width: Math.min(img.width, 2560), format: 'webp', quality: 84 })).src;
@@ -63,10 +71,10 @@ const strips = 1 + pictures.length + (embed ? 1 : 0) + 1;
           </a>
           <span class="sh__at">{pad(number)} / {pad(all.length)}</span>
         </nav>
-        <h1 class="sh__title cond" style={`--long:${longest(title)}`}>{title}</h1>
-        <p class="sh__lead">{tagline}</p>
-        <div class="sh__story"><Content /></div>
-        <dl class="sh__facts">
+        <h1 class="sh__title cond" style={`--long:${longest(title)}`} data-shelf-title>{title}</h1>
+        <p class="sh__lead" data-shelf-lead>{tagline}</p>
+        <div class="sh__story" data-shelf-press><Content /></div>
+        <dl class="sh__facts" data-shelf-press>
           <div>
             <dt class="mono">What</dt>
             <dd>{tags.map((t) => <a class="sh__link" href={`/work/?filter=${encodeURIComponent(t)}`}>{t}</a>)}</dd>
@@ -134,7 +142,8 @@ const strips = 1 + pictures.length + (embed ? 1 : 0) + 1;
               {i === 0 && embed && (
                 <div class="sh__strip sh__strip--film" data-strip="film">
                   <div class="sh__film" data-strip-open>
-                    <iframe data-src={embed} title={`${title} — video`} allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>
+                    <iframe data-src={embed.quiet} data-watch={embed.watch} title={`${title} — video`} allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>
+                    <button class="sh__watch" type="button" data-watch-film data-cursor="Watch" aria-label="Watch the film with sound and its controls"></button>
                   </div>
                   <span class="sh__spine cond" data-strip-name aria-hidden="true">Film</span>
                 </div>
@@ -322,12 +331,23 @@ const strips = 1 + pictures.length + (embed ? 1 : 0) + 1;
     height: auto;
   }
   .sh__film {
+    position: relative;
     aspect-ratio: 16 / 9;
   }
   .sh__film iframe {
     width: 100%;
     height: 100%;
     border: 0;
+  }
+  /* over the film while it plays by itself: a click brings its controls (and goes away) */
+  .sh__watch {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
   }
   .sh__next {
     position: absolute;
@@ -446,25 +466,44 @@ const strips = 1 + pictures.length + (embed ? 1 : 0) + 1;
     }
   }
   @media (max-width: 760px), (max-aspect-ratio: 4/5) {
-    /* on top of each other: the text comes right before them, a name lies along the strip */
+    /* on top of each other: the text comes right before them, a name lies along the strip; the name
+       close under All work (the owner asked) */
     .sh__head {
       padding-bottom: 1.5rem;
     }
-    /* (--high: shelf.ts says so where the pictures need less than that; then it stands in the middle of it) */
+    .sh__nav {
+      margin-bottom: clamp(0.9rem, 2.4svh, 1.4rem);
+    }
+    /* (--top: where the pictures may start, under the name once it has made itself smaller; --high: where
+       they need less than the room below it, they stand in the middle of it. Both from shelf.ts) */
     :global(html.js) .sh:not(:global(.is-plain)) {
-      --room: calc(100svh - var(--header-h));
+      --room: calc(100svh - var(--top, var(--header-h)));
+    }
+    /* The text stays where it is while the pictures come up under it: its name and what it is about stay
+       at the top, what is said below them is pressed together between them and the pictures (shelf.ts
+       moves them). It leaves with the pictures at the end: --leave makes its box reach as far down as
+       theirs, which is what decides when a sticky box goes along (and the track is pulled up as far) */
+    :global(html.js) .sh:not(:global(.is-plain)) .sh__head {
+      position: sticky;
+      top: 0;
+      margin-bottom: var(--leave, 0px);
+    }
+    :global(html.js) .sh:not(:global(.is-plain)) :is(.sh__title, .sh__lead, .sh__facts > div),
+    :global(html.js) .sh:not(:global(.is-plain)) .sh__story > :global(*) {
+      transform-origin: 0 0; /* (the story's paragraphs come from markdown, without this page's mark) */
     }
     :global(html.js) .sh:not(:global(.is-plain)) .sh__stage {
-      top: calc(var(--header-h) + (var(--room) - var(--high, var(--room))) / 2);
+      top: calc(var(--top, var(--header-h)) + (var(--room) - var(--high, var(--room))) / 2);
       height: var(--high, var(--room));
     }
     :global(html.js) .sh:not(:global(.is-plain)) .sh__box {
       top: 0;
     }
-    /* (a picture stays open for more than a screen of scrolling, the first and the last for less of it:
-       PHONE in shelf.ts) */
+    /* (a picture stays open for more than a screen of scrolling, the first for less of it, and the next
+       project hardly at all: the footer comes as it opens. PHONE in shelf.ts) */
     :global(html.js) .sh:not(:global(.is-plain)) .sh__track {
-      height: calc(var(--high, var(--room)) + (var(--strips) - 1.8) * 115svh);
+      height: calc(var(--high, var(--room)) + (var(--strips) - 2.25) * 115svh);
+      margin-top: calc(-1 * var(--leave, 0px));
     }
     :global(html.js) .sh:not(:global(.is-plain)) .sh__head > .sh__spine {
       display: none;
