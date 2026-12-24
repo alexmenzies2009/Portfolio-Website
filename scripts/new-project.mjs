@@ -31,7 +31,7 @@ tools: ["Illustrator", "Photoshop"]
 # link:
 #   label: "Live site"
 #   url: "https://example.com"
-# video:
+# video:              put a still of it in this folder too, as poster.jpg: it is seen until the video plays
 #   provider: "vimeo"   or "youtube"
 #   id: "815699036"
 ---

@@ -1,7 +1,10 @@
 // The end of most pages (LinesContact.astro): rings run out from the button, which is one of the o's
 // in "Have a cool project?", and draw the rest of the letters (engrave.ts). They follow it when it
-// leans towards the pointer, and every now and then it sends a wave out through them.
+// leans towards the pointer, and every now and then it sends a swell out through them (sea.ts). A page that
+// consists of nothing else (data-ct-first: 404) opens with it, as others do with their top (lines.ts).
 import { gsap, reduced } from './motion';
+import { onceOpen } from './opening';
+import { ARRIVAL, beyond } from './sea';
 import { engrave, fitting, fontsReady, gauge, near, setLine, FONTS, type Engraving } from './engrave';
 
 /** how often the button sends a wave by itself (seconds) */
@@ -51,10 +54,10 @@ export function initContact() {
     Object.assign(disc, { x: x + best.a.width * sx + air + size / 2, y: y + h / 2, size });
   };
 
-  const paint = ({ gl, dpr, vw }: Engraving) => {
+  const paint = ({ gl, dpr, vw, vh }: Engraving) => {
     const c = document.createElement('canvas');
-    c.width = canvas.width;
-    c.height = canvas.height;
+    c.width = Math.round(vw * dpr);
+    c.height = Math.round(vh * dpr);
     const ctx = c.getContext('2d')!;
     ctx.fillRect(0, 0, c.width, c.height);
     ctx.scale(dpr, dpr);
@@ -76,6 +79,9 @@ export function initContact() {
     Object.assign(btn.style, { left: `${disc.x - disc.size / 2}px`, top: `${disc.y - disc.size / 2}px`, width: `${disc.size}px` });
   };
 
+  const first = root.hasAttribute('data-ct-first');
+  const { intro } = window;
+
   near(root, async () => {
     await fontsReady();
     let lit = 0, over = false;
@@ -89,6 +95,7 @@ export function initContact() {
         fade: [160, 110],
         grow: [1.08, 0.84, 0.04, -0.12],
         rain: [6, 9],
+        opens: first,
         fresh({ gl, at, texture }) {
           words = texture(1);
           gl.uniform1i(at('uWords'), 1);
@@ -103,7 +110,7 @@ export function initContact() {
           e.state.turn += dt * lit * 1.6; // the rings run faster
           const y = e.top - e.scroll + disc.y;
           quiet += dt;
-          if (y > 0 && y < e.screen && quiet > (over ? 1.9 : CALL) && e.run(e.mid.x, e.mid.y)) quiet = 0;
+          if (y > 0 && y < e.screen && quiet > (over ? 1.9 : CALL) && e.run(e.mid.x, e.mid.y, undefined, { size: 0.7 })) quiet = 0;
         },
         draw(e) {
           e.mid.x = disc.x + Number(gsap.getProperty(btn, 'x'));
@@ -113,14 +120,16 @@ export function initContact() {
       },
       () => root.classList.remove('is-live'),
     );
-    if (!e) return;
-    e.state.drawn = 1e6;
+    const opens = () => document.documentElement.classList.remove('is-opening');
+    if (first) intro?.ready();
+    if (!e) return first ? opens() : undefined;
+    // (under the intro everything is there already)
+    if (!first || intro) e.state.drawn = 1e6;
     root.classList.add('is-live'); // (the button leaves the flow: measured after that)
     e.start();
-    if (root.hasAttribute('data-ct-first')) {
-      gsap.fromTo(e.state, { drawn: disc.size / 2 }, { drawn: Math.hypot(e.vw, e.vh), duration: 1.9, ease: 'sine.inOut', onComplete: () => void (e.state.drawn = 1e6) });
-    }
     e.draw();
+    if (first && intro) onceOpen(() => e.arrive(e.vw / 2, e.scroll - e.top + e.screen / 2, beyond(e.vw, e.screen), ARRIVAL, () => {}));
+    else if (first) e.open(() => {}, { starts: opens });
     for (const type of ['pointerenter', 'focus']) btn.addEventListener(type, () => ((over = true), (quiet = 99)));
     for (const type of ['pointerleave', 'blur']) btn.addEventListener(type, () => (over = false));
   });

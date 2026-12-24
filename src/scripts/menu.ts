@@ -1,15 +1,25 @@
-// The menu (Menu.astro). Rings run out from the menu button and draw a black sheet over the page, with
-// the links on it in giant letters (engrave.ts). The link the pointer is on swells until its lines
-// touch, the others thin out, and a wave runs out from it and leaves a picture of its page behind. The
-// link to the page this is has no lines at all: it is plain white.
-// Closed, the sheet dissolves the way the intro does, from the button outwards.
-// Until that is ready, and without WebGL, the sheet opens as a circle, with the links in plain type;
-// with reduced motion it is simply there.
+// The menu (Menu.astro). It opens as every page does: a swell runs out over the screen (engrave.ts, sea.ts),
+// here from the menu button, and leaves a black sheet behind it with the links on it, in giant letters
+// drawn in lines. The link the pointer is on swells until its lines touch, the others thin out, and a
+// smaller swell runs out from it and leaves a picture of its page behind. The link to the page this is has
+// no lines at all: it is plain white. Closed, the sheet goes on the back of another swell, as the intro does.
+// (Before, the rings themselves drew the sheet, with a lip of the three colours; beside the swell the pages
+// open with that was another effect, and the owner wanted one for all.)
+// Without WebGL the sheet opens as a circle, with the links in plain type; with effects off it is simply
+// there.
 import { gsap, reduced, finePointer, lockScroll, UNSNAP } from './motion';
+import { onceOpen } from './opening';
 import { engrave, fontsReady, hang, setLine, PICTURES, PICTURE_UNIFORMS, type Box, type Engraving } from './engrave';
+import { reaches, STILL, swell } from './sea';
 
 /** how long it takes to open and to close (seconds) */
-const OPEN = 1.15, CLOSE = 0.95;
+const OPEN = 1.5, CLOSE = 1.05;
+/** the swell that brings in a picture: how long it takes, and how large it is */
+const BRING = { time: 1.1, size: 0.55 };
+/** asked for before it is ready (a quick tap), it is waited for so long (ms) before it opens as a circle */
+const WAIT = 600;
+/** what is done ahead for its first opening waits until nobody has moved anything for so long (ms) */
+const REST = 900;
 /** how thick the lines of a link are (1: they touch): left alone, the pointer is on it, on another */
 const THICK = { rest: 0.74, lit: 1.12, dim: 0.13 };
 
@@ -58,12 +68,13 @@ export function initMenu() {
 
   /* ---------- drawn in rings ---------- */
   let stage: Engraving | undefined; // ready to be drawn
-  let begun = false; // it has been, before
+  let begun = false; // measured, painted and drawn once
   let album: ReturnType<typeof hang> | undefined;
   let words: WebGLTexture;
   const thick = new Float32Array(links.length).fill(THICK.rest);
   let on = -1; // the link the pointer is on
-  let want = { i: -1, x: 0, y: 0 }; // the picture to be shown, and where its wave is to start
+  let want = { i: -1, x: 0, y: 0 }; // the picture to be shown, and where its swell is to start
+  let whole = 1e6; // how far out the swell is once the sheet is all there
 
   const place = (i: number, w: number, h: number): Box => {
     const [fx, fy, size] = shows[i].at;
@@ -72,13 +83,13 @@ export function initMenu() {
     const high = (tall ? Math.min(vh * 0.25, vw * 0.54) : Math.min(vh * 0.5, vw * 0.36)) * size, wide = (high * w) / h;
     return [vw * (tall ? 0.5 : 0.735) - wide * fx, vh * (tall ? 0.275 : 0.47) - high * fy, wide, high];
   };
-  const paint = ({ gl, dpr }: Engraving) => {
+  const paint = ({ gl, vw, vh }: Engraving) => {
     const c = document.createElement('canvas');
     c.width = canvas.width;
     c.height = canvas.height;
     const ctx = c.getContext('2d')!;
     ctx.fillRect(0, 0, c.width, c.height);
-    ctx.scale(dpr, dpr);
+    ctx.scale(c.width / vw, c.height / vh);
     ctx.fillStyle = '#fff';
     const tops = links.map((a) => {
       const r = a.querySelector('[data-menu-word]')!.getBoundingClientRect();
@@ -111,10 +122,9 @@ export function initMenu() {
   };
 
   /** Readies it, once: the first sign that it will be needed is enough. */
-  let asked = false;
-  const prepare = async () => {
-    if (asked || reduced) return;
-    asked = true;
+  let ready: Promise<void> | undefined;
+  const prepare = () => (ready ??= reduced ? Promise.resolve() : make());
+  const make = async () => {
     await fontsReady();
     const e = await engrave(
       menu,
@@ -142,9 +152,9 @@ export function initMenu() {
         frame(e, dt) {
           const k = 1 - Math.exp(-9 * dt);
           links.forEach((_, i) => (thick[i] += ((on < 0 ? THICK.rest : on === i ? THICK.lit : THICK.dim) - thick[i]) * k));
-          // the picture that is wanted comes in, once there is room for a wave
+          // the picture that is wanted comes in, once there is room for a swell
           const { i, x, y } = want;
-          if (i >= 0 && i !== album!.a && e.state.drawn >= 1e6 && e.state.gone < 0 && album!.has(i)) album!.bring(i, x, y, undefined, 1.1, 1.4);
+          if (i >= 0 && i !== album!.a && e.state.drawn > whole && e.state.gone < 0 && album!.has(i)) album!.bring(i, x, y, undefined, BRING);
         },
         draw(e) {
           e.gl.uniform1fv(e.at('uThick'), thick);
@@ -161,9 +171,38 @@ export function initMenu() {
     album.a = -1;
     stage = e;
   };
+  /** What takes a while the first time (a tenth of a second to measure it and to paint its letters, and
+   * twice as long again until the graphics card knows the shader, which it only looks at once something is
+   * drawn with it), done unseen: then it opens as evenly as it does the second time. */
+  const begin = () => {
+    if (!stage || begun) return;
+    begun = true;
+    const { hidden } = menu;
+    menu.hidden = false;
+    stage.start();
+    stage.draw();
+    stage.gl.flush();
+    menu.hidden = hidden;
+  };
+  btn.addEventListener('touchstart', () => prepare().then(begin), { passive: true });
   for (const type of ['pointerenter', 'touchstart', 'focus']) btn.addEventListener(type, () => prepare().then(() => album?.load(0)), { passive: true });
-  // else once the page has settled down
-  setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(prepare) : prepare()), 3000);
+  // else once the page has opened and settled down (it holds the page up for a moment), and what holds it up
+  // for longer once nobody moves anything
+  const resting = (then: () => void) => {
+    const signs = ['pointermove', 'pointerdown', 'touchmove', 'wheel', 'scroll', 'keydown'];
+    let calm = 0;
+    const again = () => {
+      clearTimeout(calm);
+      calm = window.setTimeout(() => {
+        signs.forEach((sign) => removeEventListener(sign, again));
+        then();
+      }, REST);
+    };
+    signs.forEach((sign) => addEventListener(sign, again, { passive: true }));
+    again();
+  };
+  const ahead = () => prepare().then(() => stage && resting(begin));
+  onceOpen(() => setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(ahead) : ahead()), 3000));
 
   /** The pointer is on a link (-1: on none). */
   const pick = (i: number, x?: number, y?: number) => {
@@ -201,9 +240,11 @@ export function initMenu() {
     if (reduced) return covers();
     const { x, y, far } = from();
     gsap.killTweensOf(menu);
-    gsap.fromTo(fades, { autoAlpha: 0, y: 14, ...UNSNAP.from }, { autoAlpha: 1, y: 0, ...UNSNAP.to, duration: 0.9, delay: 0.5, ease: 'expo.out' });
+    gsap.set(fades, { autoAlpha: 0 });
+    const lastRow = (delay: number) => gsap.fromTo(fades, { autoAlpha: 0, y: 14, ...UNSNAP.from }, { autoAlpha: 1, y: 0, ...UNSNAP.to, duration: 0.9, delay, ease: 'expo.out' });
     if (!stage) {
       menu.classList.remove('is-live');
+      lastRow(0.5);
       gsap.fromTo(menu, { clipPath: circle(0) }, {
         clipPath: circle(far),
         duration: 0.85,
@@ -215,24 +256,26 @@ export function initMenu() {
       });
       return;
     }
-    const { state, start } = stage;
+    const { state } = stage, first = !begun;
     menu.classList.add('is-live');
     gsap.set(menu, { clearProps: 'clipPath' });
-    if (!begun) start();
-    begun = true;
+    begin();
     gsap.killTweensOf(state);
-    Object.assign(state, { drawn: 14, gone: -1 });
-    stage.draw();
-    gsap.to(state, {
-      drawn: far + 420,
-      duration: OPEN,
-      ease: 'sine.inOut',
-      onComplete: () => {
-        state.drawn = 1e6;
-        if (open) covers();
-      },
-    });
-    // a picture from the start, the first one; if it is not there yet, a wave from the button brings it in
+    Object.assign(state, { drawn: 0, gone: -1 });
+    const long = swell(innerWidth, innerHeight), goal = far + long * STILL;
+    whole = far + long * 1.4;
+    const setsOut = () => {
+      if (!open || !stage) return;
+      stage.open(() => open && covers(), { delay: 0, time: OPEN });
+      stage.draw();
+      // the last row comes once the sheet has got to it: the far corner, on the back of the swell
+      lastRow(reaches(far + long * 0.4, goal, OPEN));
+    };
+    // (where nothing could be done ahead: once a first frame of it has been shown, or the swell would be well
+    // on its way before any of it is seen)
+    if (first) requestAnimationFrame(() => requestAnimationFrame(setsOut));
+    else setsOut();
+    // a picture from the start, the first one; if it is not there yet, a swell from the button brings it in
     if (album!.has(0)) album!.a = 0;
     want = { i: 0, x, y };
     album!.load(0).then(finePointer ? album!.loadAll : undefined);
@@ -243,7 +286,6 @@ export function initMenu() {
       menu.hidden = true;
       menu.classList.remove('is-going');
     };
-    const { far } = from();
     if (reduced || instant || menu.hidden) {
       if (stage) gsap.killTweensOf(stage.state);
       gsap.killTweensOf(menu);
@@ -251,13 +293,11 @@ export function initMenu() {
     }
     menu.classList.add('is-going');
     gsap.to(fades, { autoAlpha: 0, duration: 0.2, overwrite: true });
-    if (menu.classList.contains('is-live') && stage) {
-      gsap.fromTo(stage.state, { gone: 0 }, { gone: far + 200, duration: CLOSE, ease: (p) => p ** 1.35, onComplete: gone });
-      return;
-    }
-    gsap.fromTo(menu, { clipPath: circle(far) }, { clipPath: circle(0), duration: 0.6, ease: 'power3.inOut', overwrite: true, onComplete: gone });
+    if (menu.classList.contains('is-live') && stage) return stage.leave(gone, CLOSE);
+    gsap.fromTo(menu, { clipPath: circle(from().far) }, { clipPath: circle(0), duration: 0.6, ease: 'power3.inOut', overwrite: true, onComplete: gone });
   };
 
+  let asked = 0; // how often it has been, before it was ready
   const set = (state: boolean, instant = false) => {
     if (state === open) return;
     open = state;
@@ -268,8 +308,13 @@ export function initMenu() {
     outside.forEach((n) => n && (n.inert = open));
     lockScroll(open);
     if (!open) return hide(instant);
-    show();
-    links[0]?.focus({ preventScroll: true });
+    const opens = () => {
+      show();
+      links[0]?.focus({ preventScroll: true });
+    };
+    if (stage || reduced) return opens();
+    const turn = ++asked;
+    Promise.race([prepare(), new Promise((done) => setTimeout(done, WAIT))]).then(() => open && turn === asked && opens());
   };
   btn.addEventListener('click', () => set(!open));
   addEventListener('keydown', (e) => {

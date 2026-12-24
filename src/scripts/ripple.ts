@@ -1,11 +1,12 @@
 // The hover of the pictures (any frame with `data-ripple` and an img in it): where the pointer comes
 // onto one, a ring runs out through it, as on the water at the top of the page. Along it the picture is
 // engraved for a moment, in lines that part into the three colours they are printed in, and behind it
-// the lines close again. Mouse only, not with reduced motion.
+// the lines close again. Mouse only, not with effects off.
 //
 // One small WebGL canvas, which lies over the picture in whichever frame it is on (a picture that
 // stretches takes it along: stretch.ts) and only draws what differs from it.
 import { gsap, lenis, reduced, finePointer } from './motion';
+import { onceOpen } from './opening';
 
 /** how long it takes to get through (seconds) */
 const TIME = 1.4;
@@ -175,6 +176,6 @@ export function initRipple() {
       if (on === frame) on = null;
     });
   });
-  if ('requestIdleCallback' in window) requestIdleCallback(setUp, { timeout: 4000 });
-  else setTimeout(setUp, 1500);
+  // (not while the swell a page opens with runs over it, which it would hold up)
+  onceOpen(() => setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(setUp, { timeout: 4000 }) : setUp()), 2000));
 }

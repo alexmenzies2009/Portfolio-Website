@@ -1,7 +1,7 @@
 ---
-// The menu: a black sheet that rings draw over the page, out from the menu button, with the links on
-// it in giant letters. The one the pointer is on swells, and a wave runs out from it that leaves a
-// picture of its page behind, drawn in rings too (src/scripts/menu.ts). The one to the page this is is
+// The menu: a black sheet that a swell brings over the page, out from the menu button, with the links on
+// it in giant letters. The one the pointer is on swells, and a smaller swell runs out from it that leaves
+// a picture of its page behind, drawn in rings too (src/scripts/menu.ts). The one to the page this is is
 // plain white.
 import { getImage } from 'astro:assets';
 import { getWork } from '../lib/work';
@@ -55,6 +55,10 @@ const here = Astro.url.pathname.replace(/\/$/, '');
         ))
       }
     </ul>
+    {/* for slower computers: no effects, everything is simply there (initEffects in ui.ts) */}
+    <button class="menu__fx mono" type="button" role="switch" aria-checked="true" data-effects title="Site a bit slow? Switch the effects off">
+      Effects <span class="menu__on" aria-hidden="true">On</span> <span class="menu__off" aria-hidden="true">Off</span>
+    </button>
     <p class="menu__where">
       {site.locationShort} — <span data-clock>--:--:--</span>
       <span data-clock-zone></span>
@@ -116,6 +120,10 @@ const here = Astro.url.pathname.replace(/\/$/, '');
     padding-block: 0.11em;
     outline-offset: -2px;
   }
+  /* (the outline of the first link, for the keyboard, stood on the page before the sheet was there) */
+  :global(html:not(.menu-covers)) .menu.is-live .menu__link:focus-visible {
+    outline-color: transparent;
+  }
   .menu__word {
     display: block;
     height: 0.73em;
@@ -173,6 +181,27 @@ const here = Astro.url.pathname.replace(/\/$/, '');
   .menu__social:hover,
   .menu__social:focus-visible {
     animation: plates 0.8s var(--ease-out);
+  }
+  /* the one that is chosen is white, as with Grid and List on the work page */
+  .menu__fx {
+    margin: -0.75rem -0.5rem;
+    padding: 0.75rem 0.5rem;
+    color: var(--fg-2);
+    word-spacing: 0.45em;
+  }
+  .menu__fx span {
+    color: #6b6863;
+    transition: color 0.35s var(--ease-out);
+  }
+  .menu__fx[aria-checked='true'] .menu__on,
+  .menu__fx[aria-checked='false'] .menu__off {
+    color: var(--fg);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    /* (the one a press would choose) */
+    .menu__fx:hover span {
+      color: var(--fg-2);
+    }
   }
   .menu__where {
     color: var(--fg-2);

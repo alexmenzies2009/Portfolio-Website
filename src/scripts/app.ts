@@ -1,6 +1,6 @@
 // Runs on every page.
 import { initSmoothScroll, initReveals, initMarquees, initMagnetic, initTilt, initCounters, initFit, ScrollTrigger } from './motion';
-import { initCursor, initAccent, initClock, initRotators, initLightbox, initImages, initTheme, initScramble, initPulseColours } from './ui';
+import { initCursor, initAccent, initClock, initRotators, initLightbox, initImages, initEffects, initTheme, initScramble, initPulseColours } from './ui';
 import { initMenu } from './menu';
 import { initWordmark } from './wordmark';
 import { runLoader } from './loader';
@@ -33,6 +33,7 @@ initCursor();
 initAccent();
 initClock();
 initMenu();
+initEffects();
 initTheme();
 initFields();
 initScramble();
@@ -83,8 +84,8 @@ function start() {
   initRipple();
   initStretch();
   initImages();
-  // start states are set: show the page (where rings open it, once they run over it, lines.ts; if they
-  // take too long to start it does not wait)
+  // start states are set: show the page (where a swell opens it, once that runs over it, lines.ts; if it
+  // takes too long to set out it does not wait)
   const { classList } = document.documentElement;
   classList.add('is-ready');
   const open = () => classList.remove('is-opening');
@@ -93,8 +94,8 @@ function start() {
   ScrollTrigger.refresh();
   measuredHeight = document.documentElement.scrollHeight;
   // the intro leaves once what the page shows first is there: on most pages lines.ts says so (on the
-  // Playground playground.ts)
-  if (!document.querySelector('[data-lines], [data-pg]')) window.intro?.ready();
+  // Playground playground.ts, on 404 lines-contact.ts)
+  if (!document.querySelector('[data-lines], [data-pg], [data-ct-first]')) window.intro?.ready();
 }
 
 document.fonts?.ready.then(() => requestAnimationFrame(remeasureIfMoved));

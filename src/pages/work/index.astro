@@ -358,10 +358,8 @@ const [large, middle, small] = WORK_ROWS.map((want) => widths(work.map((p) => Nu
     display: none;
   }
   /* (nor does the browser fetch them while the page starts: the script does, as they are needed) */
-  @media (prefers-reduced-motion: no-preference) {
-    :global(html.js:not(.is-ready)) .wk__list[data-view='grid'] .wk__frame :global(img) {
-      display: none;
-    }
+  :global(html.has-effects:not(.is-ready)) .wk__list[data-view='grid'] .wk__frame :global(img) {
+    display: none;
   }
   /* (what the pointer is on is what is seen, not the box it was laid out in) */
   .wk__list:global(.is-drawn) .wk__card {

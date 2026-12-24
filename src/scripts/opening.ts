@@ -1,5 +1,5 @@
-// The line a page opens with: the edge of the rings that run out from the logo over the whole screen
-// (lines.ts), or, on arrival, the wave behind which the intro dissolves (loader.ts). What comes in on
+// The line a page opens with: the front of the swell that runs out from the logo over the whole screen
+// (engrave.ts), or, on arrival, of the one on whose back the intro goes (loader.ts). What comes in on
 // the first screen (the work page's pictures, say) does so once it has gone past.
 const html = document.documentElement;
 

@@ -4,6 +4,7 @@
 //     index.md      the text (title, tagline, category, ...)
 //     cover.jpg     the image used on cards and at the top of the project page
 //     01.jpg ...    every other image in the folder becomes the gallery, in file-name order
+//     poster.jpg    a still of the project's film, if it has one: seen until the film plays (not in the gallery)
 //
 // Nothing else needs to be registered anywhere.
 //
@@ -18,9 +19,10 @@ import { getCollection, type CollectionEntry } from 'astro:content';
 
 const files = import.meta.glob<{ default: ImageMetadata }>('/src/content/work/*/*.{jpg,jpeg,png,webp,avif,gif,JPG,JPEG,PNG,WEBP}', { eager: true });
 
-export type Project = CollectionEntry<'work'> & { data: CollectionEntry<'work'>['data'] & { cover: ImageMetadata; gallery: ImageMetadata[]; /** 1-based position in the list */ number: number } };
+export type Project = CollectionEntry<'work'> & { data: CollectionEntry<'work'>['data'] & { cover: ImageMetadata; gallery: ImageMetadata[]; /** a still of its film */ poster?: ImageMetadata; /** 1-based position in the list */ number: number } };
 
 const isCover = (name: string) => /^cover\./i.test(name);
+const isPoster = (name: string) => /^poster\./i.test(name);
 
 // how alike two pictures must be (correlation, -1 to 1) for one to count as a copy of the cover
 const SAME = 0.55;
@@ -53,10 +55,12 @@ export async function getWork(): Promise<Project[]> {
   const entries = await getCollection('work');
   const projects = await Promise.all(entries.map(async (entry) => {
     const prefix = `/src/content/work/${entry.id}/`;
-    const images = Object.keys(files)
+    const found = Object.keys(files)
       .filter((file) => file.startsWith(prefix))
       .map((file) => ({ path: file, name: file.slice(prefix.length), image: files[file].default }))
       .sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+    const poster = found.find((i) => isPoster(i.name))?.image;
+    const images = found.filter((i) => !isPoster(i.name));
     if (!images.length) throw new Error(`Project "${entry.id}" has no images. Add at least a cover image to src/content/work/${entry.id}/`);
     let cover = images.find((i) => isCover(i.name)) ?? images[0];
     let rest = images.filter((i) => i !== cover);
@@ -83,7 +87,7 @@ export async function getWork(): Promise<Project[]> {
       }
     }
     const gallery = rest.map((i) => i.image);
-    return { ...entry, data: { ...entry.data, cover: cover.image, gallery, number: 0 } } as Project;
+    return { ...entry, data: { ...entry.data, cover: cover.image, gallery, poster, number: 0 } } as Project;
   }));
   projects.sort((a, b) => a.data.order - b.data.order || a.data.title.localeCompare(b.data.title));
   projects.forEach((p, i) => (p.data.number = i + 1));

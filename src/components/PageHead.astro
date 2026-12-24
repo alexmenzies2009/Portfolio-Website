@@ -162,7 +162,7 @@ const linkOf = (s: Slide) => s.href ?? (s.click ? '#' : undefined);
       document.querySelector<HTMLElement>(sel)?.click();
     });
 
-    // the capsule steps through its slides while it is on screen (not with reduced motion, and it
+    // the capsule steps through its slides while it is on screen (not with effects off, and it
     // holds still while the pointer is on it, so a click opens the one that is showing)
     if (slides.length < 2 || reduced) return;
     let z = 1;
@@ -389,13 +389,8 @@ const linkOf = (s: Slide) => s.href ?? (s.click ? '#' : undefined);
     transform-origin: 0 50%;
     transition: scale 1.3s var(--ease-out) 0.35s;
   }
-  :global(html.js:not(.is-ready)) .ph__foot::before {
+  :global(html.has-effects:not(.is-ready)) .ph__foot::before {
     scale: 0 1;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .ph__foot::before {
-      transition: none;
-    }
   }
   .ph__intro {
     grid-column: 1 / span 6;

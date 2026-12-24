@@ -32,8 +32,12 @@ const shows = (
 <section class="ln" data-lines data-photo={sceneSrc} data-shows={JSON.stringify([{ src: sceneSrc, at: about.face }, ...shows.map(({ src, at }) => ({ src, at }))])}>
   <h1 class="sr-only">{site.name} — graphic designer based in Brussels</h1>
   <noscript><img class="ln__photo" src={sceneSrc} alt="" /></noscript>
+  <script is:inline>
+    // with effects off, Alex's picture itself, from the first moment on
+    if (!document.documentElement.classList.contains('has-effects')) document.currentScript.insertAdjacentHTML('beforebegin', document.currentScript.previousElementSibling.textContent);
+  </script>
   <canvas class="ln__canvas" data-lines-canvas aria-hidden="true"></canvas>
-  {/* the script draws the name in this box; without it, this is the name */}
+  {/* the script draws the name in this box; without it, or with effects off, this is the name */}
   <p class="ln__name" data-lines-name aria-hidden="true"><span>Alex</span> <span>Menzies</span></p>
   <div class="ln__base wrap mono">
     <p class="ln__role">Graphic designer</p>
@@ -52,6 +56,7 @@ const shows = (
     position: relative;
     isolation: isolate;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 1fr auto auto;
     min-height: 100svh;
     overflow: clip;
@@ -66,22 +71,27 @@ const shows = (
     width: 100%;
     height: 100%;
   }
+  /* (as plain type it is as wide as the page too: measured for this name) */
   .ln__name {
     grid-row: 2;
+    display: grid;
+    grid-auto-flow: column;
+    justify-content: space-between;
+    align-content: end;
     height: calc((100vw - 2 * var(--gutter)) / 8.3);
     margin-inline: var(--gutter);
-    font-size: calc((100vw - 2 * var(--gutter)) / 6.3);
+    font-size: calc((100vw - 2 * var(--gutter)) / 6.05);
     font-weight: 900;
-    font-stretch: 75%;
+    font-stretch: 87%;
     line-height: 0.74;
     letter-spacing: -0.02em;
     text-transform: uppercase;
     white-space: nowrap;
   }
-  html.js .ln:not(:global(.is-plain)) .ln__name {
+  html.has-effects .ln:not(:global(.is-plain)) .ln__name {
     visibility: hidden;
   }
-  /* no WebGL or no JavaScript: the picture behind the name */
+  /* effects off, no WebGL or no JavaScript: the picture behind the name */
   .ln :global(.ln__photo) {
     position: absolute;
     inset: 0;
@@ -107,7 +117,7 @@ const shows = (
   .ln__base > * {
     transition: color 0.9s var(--ease-out) 0.55s;
   }
-  :global(html.js:not(.is-ready)) .ln__base > * {
+  :global(html.has-effects:not(.is-ready)) .ln__base > * {
     color: transparent;
     transition: none;
   }
@@ -125,11 +135,14 @@ const shows = (
   }
   @media (max-width: 640px) {
     .ln__name {
+      grid-auto-flow: row;
+      gap: 0.08em;
       height: 53vw;
-      font-size: calc((100vw - 2 * var(--gutter)) / 3.4);
+      font-size: calc((100vw - 2 * var(--gutter)) / 2.92);
+      font-stretch: 75%;
     }
-    .ln__name span {
-      display: block;
+    .ln__name span:first-child {
+      font-stretch: 112%;
     }
     .ln__base {
       grid-template-columns: minmax(0, 1fr) auto;

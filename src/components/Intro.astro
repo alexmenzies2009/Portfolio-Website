@@ -1,14 +1,17 @@
 ---
 // The intro, on arrival and reload: the logo's three colours slide together on a dark sheet and light
-// up; then a wave runs out from it and dissolves both, so that the page lies there instead
-// (src/scripts/intro.js draws it, in a worker). loader.ts says when the wave may come. Where a worker
+// up; then a swell runs out from it and both go on its back, so that the page lies there instead
+// (src/scripts/intro.js draws it, in a worker). loader.ts says when the swell may come. Where a worker
 // cannot draw (older Safari), the logo fades in and out.
 import Logo from './Logo.astro';
 import logo from '../assets/brand/logo.svg?raw';
-import intro from '../scripts/intro.js?raw';
+import script from '../scripts/intro.js?raw';
+import { SEA, STILL, PICKUP, ARRIVAL, swell, beyond } from '../scripts/sea';
 
 /** the mark (the logo's other path is only a shade around it) */
 const mark = [...logo.matchAll(/ d="([^"]+)"/g)][1][1];
+/** a worker of this kind cannot import anything: what it takes from sea.ts is put in front of it */
+const intro = `const SEA = ${JSON.stringify(SEA)}, STILL = ${STILL}, PICKUP = ${PICKUP}, ARRIVAL = ${ARRIVAL}, swell = ${swell}, beyond = ${beyond};\n${script}`;
 ---
 
 <div class="loader intro" aria-hidden="true">
@@ -93,8 +96,11 @@ const mark = [...logo.matchAll(/ d="([^"]+)"/g)][1][1];
   .intro {
     background: var(--bg);
   }
+  /* (a moment after the swell has set out, when nothing is to be seen through it yet: the page has just
+     started to move then, and should what is drawn here miss a frame, it is black and no page flashes up) */
   .intro.is-open {
-    background: none;
+    background-color: transparent;
+    transition: background-color 0s 0.12s;
   }
   .intro__canvas {
     display: block;

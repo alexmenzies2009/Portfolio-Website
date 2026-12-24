@@ -1,7 +1,7 @@
 // The project ring (test version of the home page's Work section): the project cards stand on a 3D
 // ring that turns slowly by itself, speeds up a little as the page scrolls, and can be dragged
 // (it keeps spinning after a flick, then eases back to its own pace). Covers facing away fade back.
-// Without JavaScript or with reduced motion it stays a plain row that scrolls sideways.
+// Without JavaScript or with effects off it stays a plain row that scrolls sideways.
 import { gsap, lenis, reduced, finePointer } from './motion';
 
 export function initRing() {

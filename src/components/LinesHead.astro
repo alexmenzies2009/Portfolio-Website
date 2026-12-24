@@ -9,8 +9,9 @@
 //   hung      one that hangs in a place of its own (slot "picture", .lh__pic with an img in it)
 //   next      this is the next project, at the end of a project page (/work-v1/<project>/)
 //
-// Without the script (or WebGL): plain type, and the picture itself.
+// Without the script (or WebGL), and with effects off: plain type, and the picture itself.
 import type { Show } from '../scripts/lines';
+import { longest } from '../lib/text';
 
 interface Props {
   /** The title. A word may be broken at a | where the screen is too narrow for it. */
@@ -35,8 +36,8 @@ const { title, label = title.replaceAll('|', ''), size = 'full', most = 2, shows
   {photo && <noscript><img class="ln__photo" src={photo} alt="" /></noscript>}
   <canvas class="lh__canvas" data-lines-canvas aria-hidden="true"></canvas>
   {hung && <div class="lh__hang"><slot name="picture" /></div>}
-  {/* the script draws the title in this box; without it, this is the title */}
-  <p class="lh__name" data-lines-name={most} aria-hidden="true" style={`--len:${title.length}`}>{title.replaceAll('|', '')}</p>
+  {/* the script draws the title in this box; without it, or with effects off, this is the title */}
+  <p class="lh__name" data-lines-name={most} aria-hidden="true" style={`--len:${title.length};--long:${longest(title)}`}>{title.replaceAll('|', '')}</p>
   <div class="lh__base wrap" data-lines-base><slot /></div>
   <slot name="over" />
 </section>
@@ -73,8 +74,8 @@ const { title, label = title.replaceAll('|', ''), size = 'full', most = 2, shows
     height: 100%;
     pointer-events: none;
   }
-  /* the opening: the rings run on over the whole screen (lines.ts, whose canvas is as high as that for
-     the moment), and what is under the title comes to light as they pass. It is black until they start. */
+  /* the opening: a swell runs on over the whole screen (lines.ts, whose canvas is as high as that for the
+     moment), and what is under the title comes to light on its back. It is black until it sets out. */
   :global(html.is-opening) .lh[data-opens],
   .lh:global(.is-over) {
     z-index: 80;
@@ -99,17 +100,17 @@ const { title, label = title.replaceAll('|', ''), size = 'full', most = 2, shows
     align-content: end;
     min-height: calc(var(--name));
     margin-inline: var(--gutter);
-    font-size: min(var(--u) / (var(--len) * 0.5), var(--name) * 1.3);
+    font-size: min(var(--u) / (var(--len) * 0.555), var(--name) * 1.3); /* (it fits, whatever the letters) */
     font-weight: 900;
-    font-stretch: 75%;
+    font-stretch: 85%;
     line-height: 0.74;
     letter-spacing: -0.02em;
     text-transform: uppercase;
   }
-  html.js .lh:not(:global(.is-plain)) .lh__name {
+  html.has-effects .lh:not(:global(.is-plain)) .lh__name {
     visibility: hidden;
   }
-  /* no WebGL or no JavaScript: the picture behind the title */
+  /* effects off, no WebGL or no JavaScript: the picture behind the title */
   .lh :global(.ln__photo) {
     position: absolute;
     inset: 0;
@@ -136,12 +137,12 @@ const { title, label = title.replaceAll('|', ''), size = 'full', most = 2, shows
     grid-column: -2 / -1;
     justify-self: end;
   }
-  /* it comes as the rings get there, also where they do not run on over the page (not a data-reveal: the
-     first time the browser fades text as a layer it may stall, right in the opening) */
+  /* it comes as the swell gets there, also where that does not run on over the page (not a data-reveal:
+     the first time the browser fades text as a layer it may stall, right in the opening) */
   .lh__base > :global(*) {
     transition: color 0.9s var(--ease-out) 0.55s;
   }
-  :global(html.js:not(.is-ready, .is-opening)) .lh__base > :global(*) {
+  :global(html.has-effects:not(.is-ready, .is-opening)) .lh__base > :global(*) {
     color: transparent;
     transition: none;
   }
@@ -185,13 +186,21 @@ const { title, label = title.replaceAll('|', ''), size = 'full', most = 2, shows
     object-fit: cover;
   }
   /* drawn by the script */
-  :global(html.js) .lh:not(:global(.is-plain)) .lh__hang :global(.lh__pic img) {
+  :global(html.has-effects) .lh:not(:global(.is-plain)) .lh__hang :global(.lh__pic img) {
     opacity: 0;
   }
 
   @media (max-width: 760px) {
     .lh {
       --name: 47vw;
+    }
+    /* (as plain type: a word to a line) */
+    :global(html:not(.has-effects)) .lh__name,
+    .lh:global(.is-plain) .lh__name {
+      min-height: 0;
+      font-size: calc(var(--u) / (var(--long) * 0.56));
+      line-height: 0.81;
+      word-spacing: 100vw;
     }
     .lh--short {
       padding-top: calc(var(--header-h) + 2rem);

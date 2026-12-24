@@ -4,7 +4,7 @@
  * a big one, a small one... The breaks are put where the heights come closest to that. Returns the rows:
  * which pictures (from, up to), and what a picture's shape is to be divided by for its share of the width.
  * `most` of them in a row at the most; the last row, which need not be full, can be up to `last` times
- * as high as it should be.
+ * as high as it should be (Infinity: it is to be full, as the others are).
  */
 export function rows(shapes: number[], want: number[], most = 5, last = 1.25): { from: number; to: number; full: number }[] {
   const n = shapes.length, turns = want.length;
@@ -19,7 +19,7 @@ export function rows(shapes: number[], want: number[], most = 5, last = 1.25): {
       for (let i = j - 1; i >= Math.max(0, j - most); i--) {
         sum += shapes[i];
         let off = Math.abs(Math.log(1 / sum / want[kind]));
-        if (j === n && 1 / sum > want[kind]) off *= 0.3; // the last one need not be full
+        if (j === n && last < Infinity && 1 / sum > want[kind]) off *= 0.3; // the last one need not be full
         const all = best[i][kind] + off * off;
         if (all < best[j][t]) [best[j][t], back[j][t]] = [all, i];
       }
@@ -40,8 +40,8 @@ export function rows(shapes: number[], want: number[], most = 5, last = 1.25): {
 }
 
 /** How wide those rows make each picture, in CSS (`gap`: the variable that holds the gap between two of them). */
-export const widths = (shapes: number[], want: number[], gap: string) =>
-  rows(shapes, want).flatMap(({ from, to, full }) => shapes.slice(from, to).map((s) => `calc((100% - ${to - from - 1} * var(${gap})) * ${(s / full).toFixed(5)} - 0.02px)`));
+export const widths = (shapes: number[], want: number[], gap: string, most?: number, last?: number) =>
+  rows(shapes, want, most, last).flatMap(({ from, to, full }) => shapes.slice(from, to).map((s) => `calc((100% - ${to - from - 1} * var(${gap})) * ${(s / full).toFixed(5)} - 0.02px)`));
 
 /** How high the work page's rows are to be: on a wide screen, on one under 1000px, on a phone (under 640px). */
 export const WORK_ROWS = [[0.36, 0.235], [0.5, 0.36], [0.72, 0.4]];

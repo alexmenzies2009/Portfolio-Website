@@ -23,11 +23,18 @@
 // out left the screen empty, and a second name over the pictures made no sense). The next project, the
 // last, is open for a moment only: the page goes on to the footer as it opens, and the name leaves with
 // the pictures.
+// A film fills its block as the pictures do. Its strip is drawn like the others, with a still of the film,
+// so there is something to see in it while it is shut and while the film loads; the player (player.ts) lies
+// over that and shows once it plays. As the strip shuts, swings or makes room, the player is cut out along
+// its bent sides (it used to stay as wide as it was and stick out of its box). A click brings its controls
+// and its sound, and all of the picture, on a dark ground; once it has shut it goes quiet again.
+//
 // The strips are drawn by bands.ts; the real links and buttons lie over them and move along (only
-// transforms). Without WebGL or with reduced motion it is a plain page (is-plain).
+// transforms). Without WebGL or with effects off it is a plain page (is-plain).
 import { gsap, lenis, reduced, finePointer } from './motion';
 import { makeBands } from './bands';
 import { onceOpen, passes } from './opening';
+import { makePlayer, type Player } from './player';
 import { whenStarted } from './stretch';
 
 /** the spring the sides move on */
@@ -46,6 +53,8 @@ const TOP = { title: 0.11, least: 0.62, lead: 0.88, gap: 16 };
 /** what is said under it is pressed together line after line, from the bottom up: how much of the way
  * later the top one starts than the bottom one */
 const PRESS = { lag: 0.5 };
+/** a film starts to load so long after the page has opened (ms), to be playing when one gets to it */
+const FILM = 2500;
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -61,40 +70,24 @@ type Fitted = HTMLElement & { fit?: () => void };
 export function initShelf() {
   const root = document.querySelector<HTMLElement>('[data-shelf]');
   if (!root) return;
+  const box = root.querySelector<HTMLElement>('[data-film]'), film = box && makePlayer(box);
   let plain = reduced;
   try {
-    plain ||= !run(root);
+    plain ||= !run(root, film);
   } catch (err) {
     console.error('shelf:', err);
     plain = true;
   }
-  films(root, plain);
   if (!plain) return;
   root.classList.add('is-plain');
   root.querySelector<Fitted>('[data-shelf-text]')?.fit?.();
-}
-
-/** The film plays by itself, without sound and round and round, with its controls hidden; a click on it
-    loads it again as it is to be watched, with its controls and its sound (from then on the clicks are
-    the player's own; on the shelf it goes quiet again once it has shut). On the shelf it is loaded once
-    it is about to open; on a plain page at once, and with reduced motion it waits to be started. */
-function films(root: HTMLElement, plain: boolean) {
-  root.querySelectorAll<HTMLButtonElement>('[data-watch-film]').forEach((watch) => {
-    const frame = watch.parentElement?.querySelector('iframe');
-    if (!frame) return;
-    const play = (url: string) => {
-      frame.src = url;
-      frame.dataset.watching = '';
-      watch.hidden = true;
-    };
-    watch.addEventListener('click', () => play(frame.dataset.watch!));
-    if (plain && reduced) play(frame.dataset.watch!.replace('autoplay=1', 'autoplay=0'));
-    else if (plain) frame.src = frame.dataset.src!;
-  });
+  // (on a plain page the film plays from the start; with effects off it waits to be started)
+  if (reduced) film?.watch(true);
+  else film?.quiet();
 }
 
 /** Says whether it could. */
-function run(root: HTMLElement): boolean {
+function run(root: HTMLElement, film: Player | null): boolean {
   const track = root.querySelector<HTMLElement>('[data-shelf-track]')!;
   const stage = root.querySelector<HTMLElement>('[data-shelf-stage]')!;
   const box = root.querySelector<HTMLElement>('[data-shelf-box]')!;
@@ -108,7 +101,6 @@ function run(root: HTMLElement): boolean {
     /** what is seen of it when it is open, and the name up its side when it is not */
     inner: el?.querySelector<HTMLElement>('[data-strip-open]') ?? null,
     name: el?.querySelector<HTMLElement>('[data-strip-name]') ?? null,
-    frame: el?.querySelector('iframe') ?? null,
     warm: 0,
     said: -1,
     named: -1,
@@ -120,11 +112,11 @@ function run(root: HTMLElement): boolean {
   const made = makeBands(canvas, items.map((i) => i.el?.querySelector('img') ?? null), () => wake());
   if (!made) return false;
   const { bands, strings } = made;
-  items.forEach((it, i) => it.kind === 'film' && (bands[i].ratio = 16 / 9));
+  items.forEach((it, i) => it.kind === 'film' && (bands[i].ratio = 16 / 9)); // (as the player's window)
 
   /* ---------- sizes ---------- */
   const narrow = matchMedia('(max-width: 760px), (max-aspect-ratio: 4/5)');
-  let W = 1, H = 1, rows = false, gap = 8, thin = 60, wide = 500;
+  let W = 1, H = 1, rows = false, gap = 8, thin = 60, wide = 500, round = 14;
   let top = 0, range = 1; // how far the page is scrolled when the shelf comes to stand, and how far on it is
   let along = 1, across = 1;
   /** how many strips there are, and which is the first */
@@ -157,8 +149,10 @@ function run(root: HTMLElement): boolean {
     gap = rows ? 6 : clamp(W * 0.006, 6, 10);
     thin = rows ? clamp(H * 0.075, 36, 58) : clamp(W * 0.046, 48, 78);
     wide = clamp(W * 0.42, 400, 660); // (as in the stylesheet)
+    round = clamp(6 + innerWidth * 0.007, 10, 20);
     root.style.setProperty('--thin', `${thin.toFixed(1)}px`);
-    made.size(W, H, { rows, gap, round: clamp(6 + innerWidth * 0.007, 10, 20), most: clamp(along * 0.05, 18, 64) });
+    root.style.setProperty('--round', `${round.toFixed(1)}px`);
+    made.size(W, H, { rows, gap, round, most: clamp(along * 0.05, 18, 64) });
     const t = track.getBoundingClientRect(), stick = parseFloat(getComputedStyle(stage).top) || 0;
     top = t.top + scrollY - stick; // (it stays put under the site's header)
     range = Math.max(1, t.height - stage.offsetHeight);
@@ -169,8 +163,11 @@ function run(root: HTMLElement): boolean {
     }
     items.forEach((it, i) => {
       if (it.kind !== 'film' || !it.inner) return;
-      const f = full(i);
-      it.inner.style.width = `${rows ? W : f}px`;
+      // (Across it is exactly as large as its strip. W and H are whole numbers, which the strip seldom is:
+      // with them a hairline of the still was left along its edge.)
+      const f = `${full(i)}px`;
+      it.inner.style.width = rows ? '100%' : f;
+      it.inner.style.height = rows ? f : '100%';
     });
     text.fit?.();
     follow();
@@ -355,8 +352,7 @@ function run(root: HTMLElement): boolean {
       }
       // a picture: shut or open it is as high as the shelf (in rows: as wide; the owner wanted every block
       // of one height, and on phones of one width), so one that is larger than the room it gets loses a
-      // little at its sides (in rows at its top and bottom; the viewer shows all of it), and a film lies in
-      // the middle of its block
+      // little at its sides (in rows at its top and bottom; the viewer shows all of it)
       const s = across;
       band.from = (across - s) / 2;
       band.to = band.from + s;
@@ -367,17 +363,27 @@ function run(root: HTMLElement): boolean {
       band.x = rows ? c : a;
       band.y = rows ? a : c;
       band.colour = Math.max(smooth(0.03, 0.5, t), it.warm * 0.8);
-      band.shade = it.kind === 'next' ? 1 : 0.4 * (1 - t);
+      band.shade = it.kind === 'next' ? 1 : (it.name ? 1 : 0.4) * (1 - t);
       band.rush = clamp((speed[i] - speed[i + 1]) * 0.0000022, -0.005, 0.005);
       it.el.style.transform = rows ? `translate3d(0,${l.toFixed(2)}px,0)` : `translate3d(${l.toFixed(2)}px,0,0)`;
       if (it.kind === 'film' && it.inner) {
-        const fw = rows ? W : f, fh = fw / band.ratio;
-        it.inner.style.transform = rows ? `translate3d(0,${((w - fh) / 2).toFixed(1)}px,0)` : `translate3d(${((w - fw) / 2).toFixed(1)}px,${((H - fh) / 2).toFixed(1)}px,0)`;
+        // The player lies in the middle of its strip, as its still does, and grows with it where that
+        // swings wider than it is to be. What reaches past the strip's sides is cut off along them; once
+        // it lies still there is nothing to cut.
+        const grown = Math.max(1, w / f), still = Math.abs(w - f) < 0.5 && [i, i + 1].every((k) => Math.abs(made.bend(strings[k])) < 0.2);
+        const [x, y] = rows ? [0, (w - f) / 2] : [(w - f) / 2, 0];
+        it.inner.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0)${still ? '' : ` scale(${grown.toFixed(4)})`}`;
+        it.inner.style.clipPath = still
+          ? ''
+          : `path("${made.outline(i, (p, q) => {
+              const along = (p - l - w / 2) / grown + f / 2, over = (q - across / 2) / grown + across / 2;
+              return rows ? [over, along] : [along, over];
+            })}")`;
       }
       if (Math.abs(t - it.said) > 0.004 || (t !== it.said && (t === 0 || t === 1))) {
         it.said = t;
         if (it.inner) {
-          const o = it.kind === 'film' ? smooth(0.9, 1, t) : rows ? smooth(0.3, 0.5, t) : smooth(0.45, 0.85, t);
+          const o = it.kind === 'film' ? smooth(0.5, 0.85, t) : rows ? smooth(0.3, 0.5, t) : smooth(0.45, 0.85, t);
           it.inner.style.opacity = o.toFixed(3);
           it.inner.style.visibility = o > 0.01 ? 'visible' : 'hidden';
         }
@@ -446,14 +452,9 @@ function run(root: HTMLElement): boolean {
       if (!it.el) return;
       it.el.classList.toggle('is-open', i === active);
       it.el.dataset.cursor = i === active ? (it.kind === 'next' ? 'Next' : it.kind === 'film' ? '' : 'Zoom') : 'Open';
-      // (a film is fetched when it is the next to open; one that was being watched goes quiet again once
-      // it has shut, or it would go on to be heard)
-      if (it.frame && !it.frame.src && Math.abs(i - active) < 2) it.frame.src = it.frame.dataset.src!;
-      if (it.frame && i !== active && it.frame.hasAttribute('data-watching')) {
-        it.frame.removeAttribute('data-watching');
-        it.frame.src = it.frame.dataset.src!;
-        it.el.querySelector<HTMLElement>('[data-watch-film]')?.removeAttribute('hidden');
-      }
+      // (a film is fetched when it is the next to open, at the latest; one that was being watched goes quiet
+      // again once it has shut, or it would go on to be heard)
+      if (it.kind === 'film' && film && (film.loaded ? film.watched && i !== active : Math.abs(i - active) < 2)) film.quiet();
     });
     // (one that opens under a resting pointer: the cursor is to say so)
     items[hover]?.el?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
@@ -655,6 +656,7 @@ function run(root: HTMLElement): boolean {
       items.forEach((it) => it.seen && (it.wait += line));
       up = true;
       wake();
+      if (film && !film.loaded) setTimeout(() => film.loaded || film.quiet(), FILM);
     });
   });
   return true;

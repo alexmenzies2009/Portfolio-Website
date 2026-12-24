@@ -51,7 +51,7 @@ const share = image ? (await getImage({ src: image, width: 1200, height: 630, fi
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <!-- page-to-page cross-fade: the opt-in sits inline so the browser sees it before any stylesheet -->
-    <style is:inline>@view-transition { navigation: auto; }</style>
+    <style is:inline data-fade>@view-transition { navigation: auto; }</style>
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
     <meta name="theme-color" content="#09090a" />
@@ -82,15 +82,25 @@ const share = image ? (await getImage({ src: image, width: 1200, height: 630, fi
       (function () {
         var d = document.documentElement;
         d.classList.add('js');
+        // Effects are on, unless the system asks for less motion; what a visitor chose in the menu (ui.ts)
+        // comes before that. All that moves or is drawn goes by this class, in the scripts (`reduced` in
+        // motion.ts) and in the styles; without it the pages are simply there, in plain type.
+        var effects = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+        try {
+          var chosen = localStorage.getItem('effects');
+          if (chosen) effects = chosen === 'on';
+        } catch (err) {}
+        if (effects) d.classList.add('has-effects');
+        else document.querySelector('style[data-fade]').remove();
         // The intro plays whenever someone arrives at the site or reloads a page, but not when moving
-        // between pages inside it: there the rings at the top of a page open it (src/scripts/lines.ts;
-        // not when going back, the page is simply there again).
+        // between pages inside it: there a swell opens the page, from the logo (src/scripts/lines.ts; not
+        // when going back, the page is simply there again).
         try {
           var nav = performance.getEntriesByType('navigation')[0];
           var type = nav ? nav.type : 'navigate';
           var internal = document.referrer.indexOf(location.origin) === 0;
           var arriving = type === 'reload' || (type === 'navigate' && !internal);
-          if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          if (effects) {
             if (arriving) d.classList.add('is-loading');
             else if (type === 'navigate') d.classList.add('is-opening');
           }

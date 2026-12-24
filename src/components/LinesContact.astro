@@ -1,7 +1,7 @@
 ---
 // The end of most pages: "Have a cool project?" across the page, and one of its o's is the button.
 // Rings run out from it and draw the letters (src/scripts/lines-contact.ts). Without the script (or
-// WebGL, or with reduced motion): plain type with the button under it. (404.astro uses it too, with
+// WebGL, or with effects off): plain type with the button under it. (404.astro uses it too, with
 // words of its own: `first`, it opens the page, and the rings run out from the button as it does.)
 import Arrow from './Arrow.astro';
 
@@ -31,7 +31,7 @@ const {
 const Heading = first ? 'h1' : 'h2';
 ---
 
-<section class:list={['ct', first && 'ct--first']} data-ct data-ct-first={first ? '' : undefined}>
+<section class:list={['ct', first && 'ct--first']} data-ct data-ct-first={first ? '' : undefined} data-opens={first ? '' : undefined}>
   <canvas class="ct__canvas" data-ct-canvas aria-hidden="true"></canvas>
   <Heading class="sr-only">{heading}</Heading>
   <div class="ct__in" aria-hidden="true">
@@ -146,8 +146,15 @@ const Heading = first ? 'h1' : 'h2';
       transform: translate(0.16em, -0.16em);
     }
   }
+  /* (a page of its own is black until its swell sets out) */
+  .ct--first > :global(:not(canvas)) {
+    transition: opacity 0.6s var(--ease-out);
+  }
   .ct:global(.is-live) .ct__canvas {
     opacity: 1;
+  }
+  :global(html.is-opening) .ct--first > :global(*) {
+    opacity: 0;
   }
   .ct:global(.is-live) .ct__line {
     color: transparent;

@@ -17,7 +17,11 @@ import { onceOpen, passes } from './opening';
 
 gsap.registerPlugin(ScrollTrigger, SplitText);
 
-export const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Effects are off: nothing moves by itself and nothing is drawn, every page is simply there. A visitor can
+ * choose so in the menu (initEffects in ui.ts), otherwise the system's wish for less motion decides
+ * (html.has-effects, set in Base.astro before anything is painted; the stylesheets go by it too). */
+export const reduced = !document.documentElement.classList.contains('has-effects');
+if (reduced) ScrollTrigger.disable(); // (nothing uses it then, and it would keep a loop going)
 export const finePointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
 
 /** What moves into place is turned a tenth of a degree as it starts and eases back to 0 with the move

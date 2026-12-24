@@ -376,6 +376,27 @@ export function makeBands(canvas: HTMLCanvasElement, imgs: (HTMLImageElement | n
     pluck(from: number, to: number, across: number) {
       pluck(strings, from, to, across, most);
     },
+    /** The outline of a strip as it is drawn, for what lies over it on the page (a clip-path's path). `to`
+     * says where a spot on the stage (along the row and across it, px) is in there. */
+    outline(i: number, to: (along: number, across: number) => [number, number]) {
+      const { from, to: end } = bands[i], [a, b] = [strings[i], strings[i + 1]];
+      const l = a.x + gap / 2, r = Math.max(l, b.x - gap / 2), high = end - from;
+      const soft = Math.min(1, (r - l) / 12), c = Math.min(round, (r - l) / 2, high / 2);
+      const bow = (s: Str, y: number) => bend(s) * soft * Math.sin((Math.PI / 2) * (y / high < s.at ? y / high / s.at : (1 - y / high) / (1 - s.at)));
+      type Spot = [along: number, down: number];
+      const left = (y: number): Spot => [l + bow(a, y), y], right = (y: number): Spot => [r + bow(b, y), y];
+      const at = ([x, y]: Spot) => to(x, from + y).map((v) => v.toFixed(1)).join(' ');
+      // (a corner: a quarter of a circle, near enough)
+      const near = (p: Spot, q: Spot): Spot => [p[0] + (q[0] - p[0]) * 0.552, p[1] + (q[1] - p[1]) * 0.552];
+      const corner = (p: Spot, q: Spot, then: Spot) => `C${at(near(p, q))} ${at(near(then, q))} ${at(then)}`;
+      const steps = Array.from({ length: 17 }, (_, j) => c + ((high - 2 * c) * j) / 16);
+      const top: [Spot, Spot] = [[l + c, 0], [r - c, 0]], foot: [Spot, Spot] = [[l + c, high], [r - c, high]];
+      return (
+        `M${at(top[0])}L${at(top[1])}${corner(top[1], right(0), right(c))}L${steps.map((y) => at(right(y))).join('L')}` +
+        `${corner(right(high - c), right(high), foot[1])}L${at(foot[0])}${corner(foot[0], left(high), left(high - c))}` +
+        `L${steps.reverse().map((y) => at(left(y))).join('L')}${corner(left(c), left(0), top[0])}Z`
+      );
+    },
     /** Draws all of them, side by side; or those it is given. */
     draw(parts?: readonly Part[]) {
       if (gl.isContextLost()) return;

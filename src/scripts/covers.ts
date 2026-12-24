@@ -10,7 +10,7 @@
 // list, so it scrolls along by itself; when the screen is about to leave it behind, it is moved on. The real
 // links lie over it and move along with their strips (only transforms). Nothing runs while nothing moves, and
 // only the pictures near the screen are kept, of the others a small copy. Without WebGL or JavaScript, or with
-// reduced motion, the covers are simply there, in colour.
+// effects off, the covers are simply there, in colour.
 import { gsap, lenis, reduced, finePointer } from './motion';
 import { makeBands, warm, swing, pluck, type Bands, type Part, type Str } from './bands';
 import { onceOpen, passes } from './opening';

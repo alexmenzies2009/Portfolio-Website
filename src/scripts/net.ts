@@ -5,7 +5,7 @@
 //
 // The lines are drawn on a 2D canvas in place of the tiles' borders, only around the pointer; what is in
 // a tile ([data-net-in]) is stretched along with it. Where the pointer is nothing is moved at all, so the
-// links stay where they are. Mouse only, not with reduced motion.
+// links stay where they are. Mouse only, not with effects off.
 import { gsap, lenis, reduced, finePointer } from './motion';
 
 /** how much larger things get under the pointer, and how far that reaches (in widths of a tile) */

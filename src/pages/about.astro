@@ -230,9 +230,6 @@ const cv = [
     overflow: clip;
     padding-top: clamp(6rem, 12vw, 13rem);
   }
-  .lk__strip:not(:global(.is-live)) {
-    overflow-x: auto;
-  }
   .lk__track {
     display: flex;
     width: max-content;
@@ -252,6 +249,18 @@ const cv = [
     margin-inline: 0.2em;
     border-radius: 50%;
     background: currentColor;
+  }
+  /* standing still (effects off): all of them, below each other */
+  .lk__strip:not(:global(.is-live)) .lk__track {
+    flex-wrap: wrap;
+    row-gap: 0.12em;
+    width: auto;
+    padding-inline: var(--gutter);
+    font-size: clamp(2.6rem, 1rem + 6.4vw, 8rem);
+    will-change: auto;
+  }
+  .lk__strip:not(:global(.is-live)) .lk__word:last-child::after {
+    display: none;
   }
 
   @media (max-width: 1000px) {

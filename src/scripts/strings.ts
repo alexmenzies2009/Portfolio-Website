@@ -2,7 +2,7 @@
 // `data-strings` gets one above each of its rows and one under the last (in place of their borders;
 // styles in global.css; `data-strings="off"`: not now). The pointer takes a line along as it crosses
 // it, until it slips off, and then the line swings to a stop. Mouse only; without this, or with
-// reduced motion, the rows keep their plain borders.
+// effects off, the rows keep their plain borders.
 import { gsap, reduced, finePointer } from './motion';
 
 /** how strong a string is, how damped, how far it can be pulled (px) */

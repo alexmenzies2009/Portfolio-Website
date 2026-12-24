@@ -5,7 +5,7 @@
 // face as it is first (`data-faces-first`), once the face has been seen in its pieces; out of view
 // they shut again, and it starts over.
 //
-// The strips and their strings are drawn by bands.ts. Without WebGL or with reduced motion the
+// The strips and their strings are drawn by bands.ts. Without WebGL or with effects off the
 // stylesheet cuts the face together (playground.astro).
 import { gsap, reduced } from './motion';
 import { makeBands, warm } from './bands';

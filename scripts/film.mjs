@@ -4,6 +4,9 @@
 //
 // Every video becomes 1-wide.film, 2-wide.film, ... (1280x720) and 1-tall.film, ... (416x720, its middle:
 // phones held upright). Needs ffmpeg.
+//
+// A video model never quite hits the pictures it was given: once a film is made again, measure how it lies
+// on its stills (scripts/fit.mjs), or it jumps wherever it stops at one.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';

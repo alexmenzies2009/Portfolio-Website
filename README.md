@@ -47,6 +47,7 @@ src/content/work/my-project/
   cover.jpg    the main image (cards, top of the project page)
   01.jpg       every other image in the folder becomes the gallery,
   02.png       in file-name order
+  poster.jpg   only if the project has a video: a still of it, seen until the video plays
 ```
 
 The quick way:
@@ -82,7 +83,10 @@ Optional lines for the top part:
 - `order: 5` position in the work list. Leave it out and the project goes to the very front.
 - `accent: "#19d3e0"` the project's colour, shown on its page.
 - `tags` decide which filters on `/work` show it: Branding, Design, Print, UI/UX, Animation, AI.
-- `link` (with `label` and `url`) and `video` (with `provider: vimeo` or `youtube`, and `id`).
+- `link` (with `label` and `url`).
+- `video` (with `provider: vimeo` or `youtube`, and `id`). It plays by itself, without sound, and gets its
+  controls when it is clicked. Put a still of it in the folder as `poster.jpg` (or `.png`, `.webp`), or the
+  cover is shown until it plays.
 
 To remove a project, delete its folder.
 

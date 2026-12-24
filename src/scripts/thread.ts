@@ -5,7 +5,7 @@
 // services, an orbit around the project ring, a spiral opening out around "Let's talk". It draws itself as
 // you scroll; at each dot it stops for a moment of scrolling (the dot answers with a pulse), then
 // carries on. The line sits between the page background and the content (html.has-thread).
-// Reduced motion: the whole line is simply shown.
+// Effects off: the whole line is simply shown.
 import { gsap, reduced } from './motion';
 
 type Point = { x: number; y: number };

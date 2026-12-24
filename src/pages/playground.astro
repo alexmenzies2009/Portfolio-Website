@@ -214,8 +214,8 @@ for (const [size, want, most] of withPieces ? ([['', [0.42, 0.34], 4], ['p', [0.
   .pg {
     position: relative;
   }
-  /* the rings it opens with, coming from another page, as every page does (sweep.ts): black until they
-     set out, and gone once they have run over the screen */
+  /* the swell it opens with, coming from another page, as every page does (sweep.ts): black until it sets
+     out, and gone once it has run over the screen */
   .pg__sweep {
     position: absolute;
     top: 0;
@@ -282,21 +282,24 @@ for (const [size, want, most] of withPieces ? ([['', [0.42, 0.34], 4], ['p', [0.
   .pg__stills {
     display: none;
   }
-  @media (prefers-reduced-motion: no-preference) {
-    :global(html.js) .pg:not(:global(.is-plain)) {
-      height: calc((var(--screens) + 1) * 100svh);
-    }
-    :global(html.js) .pg:not(:global(.is-plain)) .pg__stage {
-      position: sticky;
-      top: 0;
-      height: 100lvh;
-    }
-    :global(html.js) .pg:not(:global(.is-plain)) :is(.pg__canvas, .pg__film, .pg__stills) {
-      display: block;
-    }
-    :global(html.js) .pg:not(:global(.is-plain)) .pg__letter :global(img) {
-      opacity: 0;
-    }
+  /* (what the letters' pictures blend with: their own black would show as a box) */
+  :global(html:not(.has-effects)) .pg__stage,
+  .pg:global(.is-plain) .pg__stage {
+    background: var(--bg);
+  }
+  :global(html.has-effects) .pg:not(:global(.is-plain)) {
+    height: calc((var(--screens) + 1) * 100svh);
+  }
+  :global(html.has-effects) .pg:not(:global(.is-plain)) .pg__stage {
+    position: sticky;
+    top: 0;
+    height: 100lvh;
+  }
+  :global(html.has-effects) .pg:not(:global(.is-plain)) :is(.pg__canvas, .pg__film, .pg__stills) {
+    display: block;
+  }
+  :global(html.has-effects) .pg:not(:global(.is-plain)) .pg__letter :global(img) {
+    opacity: 0;
   }
 
   /* ---------- the word ---------- */

@@ -1,12 +1,13 @@
 // The top of every page (LinesHero.astro on the home page, LinesHead.astro on the others): rings run
 // out from the logo (engrave.ts) and draw what there is to see: a title across the bottom, in letters
-// as large as fit, and perhaps a picture. Where the top is not a whole screen (data-opens) they run on
-// over the rest of it, going from page to page: what is there comes to light as they pass.
+// as large as fit, and perhaps a picture. The page opens with a swell that runs out over them from the
+// logo (sea.ts), and comes to light on its back; where the top is not a whole screen (data-opens) it
+// runs on over the rest of it.
 //
 // A stage ([data-lines]) has a title ([data-lines-name]) and pictures (data-shows):
-// - On the home page Alex's portrait first; every few seconds a wave runs out from the logo and
-//   leaves another picture behind it: two of the projects, then Alex again (`AWAY`). A click or a tap
-//   sends a wave from right there. What is to be said about a picture ([data-lines-show]) comes with it.
+// - On the home page Alex's portrait first; every few seconds a swell like that runs out from the logo
+//   and leaves another picture behind it: two of the projects, then Alex again (`AWAY`). A click or a tap
+//   sends one from right there. What is to be said about a picture ([data-lines-show]) comes with it.
 // - The other pages have a title only.
 // Only the pages kept as backups (local only) still use these:
 // - Pictures that come one after the other (data-round; /playground-classic).
@@ -14,9 +15,10 @@
 //   draw it in lines, which become the picture itself (`real`) right behind them. And the next
 //   project, at the end of the page, as a stage (data-next), in lines until the pointer is on it
 //   (/work-v1/<project>/).
-// No WebGL: the first picture and the title in plain type (`is-plain`).
-import { gsap, reduced, finePointer } from './motion';
-import { setsOut } from './opening';
+// Effects off, or no WebGL: the first picture and the title in plain type (`is-plain`).
+import { gsap, finePointer } from './motion';
+import { ARRIVAL, beyond } from './sea';
+import { longest } from '../lib/text';
 import { clamp, compose, engrave, fontsReady, hang, logoSpot, near, setLine, PICTURES, PICTURE_UNIFORMS, type Box, type Engraving } from './engrave';
 
 /** how long each picture stays (seconds): the first one, the others */
@@ -99,16 +101,22 @@ async function stage(root: HTMLElement, later: boolean) {
   const round = root.hasAttribute('data-round');
   const { intro } = window;
 
-  /** no WebGL: the first picture, and the title in plain type */
+  /** effects off, or no WebGL: the first picture, and the title in plain type */
   const plain = () => {
     if (!later) {
       intro?.ready();
       html.classList.remove('is-opening');
+      first = {
+        retitle(text) {
+          nameEl.textContent = text.replaceAll('|', '');
+          nameEl.style.cssText = `--len:${text.length};--long:${longest(text)}`;
+        },
+      };
     }
     if (root.classList.contains('is-plain')) return;
     root.classList.remove('is-live');
     root.classList.add('is-plain');
-    if (pic || !root.dataset.photo) return;
+    if (pic || !root.dataset.photo || root.querySelector('.ln__photo')) return;
     const photo = new Image();
     photo.className = 'ln__photo';
     photo.alt = '';
@@ -187,7 +195,7 @@ async function stage(root: HTMLElement, later: boolean) {
       grow: later ? [1.04, 0.72, -0.4, -0.5] : undefined,
       rain: later || pic ? undefined : [4.5, 8],
       still: later,
-      trail: !later,
+      opens: !later,
       fresh({ gl, at }) {
         gl.uniform1i(at('uName'), 1);
         gl.uniform1i(at('uNew'), 5);
@@ -211,12 +219,12 @@ async function stage(root: HTMLElement, later: boolean) {
         // scrolled away, the picture thins out to hairlines
         if (!later) swell = 1 - clamp((e.scroll / e.vh - 0.08) / 0.8, 0, 1) ** 1.4;
         if (e.state.drawn >= 1e6) glow += ((album?.has(0) ? 1 : 0) - glow) * (1 - Math.exp(-2.5 * dt));
-        if (wanted && !e.wave.strong) {
+        if (wanted && !e.wave.len) {
           const { text, x, y } = wanted;
           wanted = undefined;
           turn(text, x, y);
         }
-        if (later || pic || shows.length < 2 || e.state.drawn < 1e6 || e.wave.strong || still || e.scroll > e.vh * 0.5 || !album) return;
+        if (later || pic || shows.length < 2 || e.state.drawn < 1e6 || e.wave.len || still || e.scroll > e.vh * 0.5 || !album) return;
         held += dt;
         if (held < (shows[album.a].stay ?? (album.a ? STAY.other : STAY.first))) return;
         const to = following();
@@ -226,7 +234,7 @@ async function stage(root: HTMLElement, later: boolean) {
       draw(e) {
         const { gl, at } = e;
         gl.uniform1f(at('uSwell'), swell);
-        gl.uniform1f(at('uGlow'), reduced ? 1 : glow);
+        gl.uniform1f(at('uGlow'), glow);
         gl.uniform1f(at('uTurned'), turned ? 1 : 0);
         titles.forEach((t, i) => {
           gl.uniform4f(at(i ? 'uWordNew' : 'uWord'), ...t.box);
@@ -243,12 +251,7 @@ async function stage(root: HTMLElement, later: boolean) {
 
   /** A wave brings in another title. */
   const turn = (text: string, x = e.mid.x, y = e.mid.y) => {
-    if (reduced) {
-      titles[0].text = text;
-      setTitle(e, titles[0], 1);
-      return e.draw();
-    }
-    if (e.wave.strong) return void (wanted = { text, x, y });
+    if (e.wave.len) return void (wanted = { text, x, y });
     titles[1].text = text;
     setTitle(e, titles[1], 5);
     turned = true;
@@ -256,7 +259,7 @@ async function stage(root: HTMLElement, later: boolean) {
       turned = false;
       titles[0].text = text;
       setTitle(e, titles[0], 1);
-    }, 1.2, 1.4);
+    }, { time: 1.3, size: 0.8 });
   };
   if (!later) {
     first = {
@@ -270,7 +273,7 @@ async function stage(root: HTMLElement, later: boolean) {
   });
   if (!later) {
     root.addEventListener('click', (ev) => {
-      if (reduced || (ev.target instanceof Element && ev.target.closest('a, button'))) return;
+      if (ev.target instanceof Element && ev.target.closest('a, button')) return;
       // the picture after this one, or (not in yet) the next of those that are
       const to = following();
       const next = pic ? undefined : album!.has(to) ? to : shows.map((_, n) => (album!.a + n + 1) % shows.length).find((i) => i !== album!.a && album!.has(i));
@@ -312,63 +315,53 @@ async function stage(root: HTMLElement, later: boolean) {
     return lead(root, e, pictures);
   }
 
-  if (reduced || intro) e.state.drawn = 1e6;
+  if (intro) e.state.drawn = 1e6;
   titles[0].text = root.dataset.title || titles[0].text; // (it may have been given another one by now)
-  // (not if the page did not wait for it)
-  const over = root.hasAttribute('data-opens') && html.classList.contains('is-opening');
+  // the swell runs over the whole screen; what is below the title is hidden until it has gone past, or,
+  // where the page did not wait for it (it took too long), is there already
+  const waits = root.hasAttribute('data-opens') && html.classList.contains('is-opening');
+  const over = waits || (root.hasAttribute('data-opens') && !intro && e.scroll < e.screen / 2);
   if (over) {
-    e.spread(true, root.querySelector<HTMLElement>('[data-lines-base]')?.offsetTop ?? root.clientHeight);
+    e.spread(true, waits ? (root.querySelector<HTMLElement>('[data-lines-base]')?.offsetTop ?? root.clientHeight) : 1e6);
     root.classList.add('is-over');
   }
   e.start();
   started = true;
   if (links.length) caption(0);
   intro?.ready();
-  if (reduced) return;
   const loadAll = () => void pictures.loadAll(); // the others, once there is time
   if (intro) {
-    // under the intro everything is there already; the wave behind which the intro dissolves runs
-    // through the lines (as in intro.js)
+    // under the intro everything is there already; it goes on the back of a swell (intro.js), and what is
+    // drawn here swims in the same one
     await until(() => !html.classList.contains('is-loading'));
     const x = e.vw / 2, y = e.scroll - e.top + e.screen / 2;
     e.drop(x, y, 70, pic ? 2 : 5);
-    e.run(x, y, loadAll, 1.35, 1.35);
+    e.arrive(x, y, beyond(e.vw, e.screen), ARRIVAL, loadAll);
     return;
   }
-  // the rings run out from the logo
-  const far = Math.hypot(e.vw, e.high) + 700, time = pic ? 1.7 : 2;
-  gsap.to(e.state, {
-    drawn: far,
-    duration: time,
-    delay: 0.1,
-    ease: 'sine.inOut',
-    onStart: () => {
-      if (!over) return;
-      // (from here on only what is drawn hides the page)
-      setsOut(e.mid.x, e.mid.y + e.top - e.scroll, (px) => (time * Math.acos(1 - 2 * Math.min(1, px / far))) / Math.PI);
-      html.classList.remove('is-opening');
-    },
-    onComplete: () => {
-      e.state.drawn = 1e6;
+  // the page comes to light on the back of a swell that runs out from the logo
+  e.open(
+    () => {
       if (over) {
         root.classList.remove('is-over');
         e.spread(false);
       }
       loadAll();
     },
-  });
+    // (from here on only what is drawn hides the page)
+    { starts: waits ? () => html.classList.remove('is-opening') : undefined },
+  );
 }
 
 /** The next project: its picture is there itself while the pointer is on it (on touch screens, while it
     is in the middle of the screen). */
 function lead(root: HTMLElement, e: Engraving, album: ReturnType<typeof hang>) {
-  if (reduced) return;
   let on = false;
   let at = { x: e.vw / 2, y: e.vh * 0.4 };
   const turn = () => {
     const to = on ? 1 : 0;
     if (album.a === to || album.b === to) return;
-    album.bring(to, at.x, at.y, turn, 1.15, 1.4);
+    album.bring(to, at.x, at.y, turn, { time: 1.15, size: 0.6 });
   };
   const set = (state: boolean, x?: number, y?: number) => {
     on = state;

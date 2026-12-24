@@ -412,7 +412,7 @@ const introVoice = ['Graphic designer', 'web design', 'illustration', 'visuals']
   const pin = document.querySelector<HTMLElement>('[data-hscroll]');
   const track = pin?.querySelector<HTMLElement>('[data-hscroll-track]');
   if (pin && track) {
-    gsap.matchMedia().add('(min-width: 901px) and (prefers-reduced-motion: no-preference)', () => {
+    if (!reduced) gsap.matchMedia().add('(min-width: 901px)', () => {
       const distance = () => Math.max(0, track.scrollWidth - pin.clientWidth);
       gsap.to(track, {
         x: () => -distance(),
@@ -867,7 +867,7 @@ const introVoice = ['Graphic designer', 'web design', 'illustration', 'visuals']
     touch-action: pan-y;
     user-select: none;
   }
-  /* without the script (or with reduced motion): a row that scrolls sideways */
+  /* without the script (or with effects off): a row that scrolls sideways */
   .ring__wheel {
     display: flex;
     gap: var(--gap);
@@ -1120,10 +1120,8 @@ const introVoice = ['Graphic designer', 'web design', 'illustration', 'visuals']
       width: 100%;
     }
   }
-  @media (prefers-reduced-motion: reduce) {
-    .liquid-tip > span {
-      scale: 1;
-    }
+  :global(html:not(.has-effects)) .liquid-tip > span {
+    scale: 1;
   }
   @media (max-width: 640px) {
     /* a full screen, with the browser's bars showing (svh), so nothing below peeks in at first */

@@ -11,7 +11,7 @@
 // How it works: one WebGL2 canvas draws the pictures, a rectangle per strip that its shader cuts out
 // along two bent edges. The links are real ones and lie over it, moved along with their strips (only
 // transforms); each covers the ones before it, so what can be clicked is what is seen. Nothing runs
-// while nothing moves or the section is off screen. Without WebGL or with reduced motion this stays
+// while nothing moves or the section is off screen. Without WebGL or with effects off this stays
 // out of it altogether: then it is a plain accordion (WorkStrips.astro).
 import { gsap, ScrollTrigger, lenis, reduced } from './motion';
 

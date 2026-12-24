@@ -1,20 +1,25 @@
 // The Playground: one canvas that stays put while the page scrolls on.
 //
 // First the word, in ten living letters: each comes out of noise, the way a picture made with AI does,
-// and then moves (all of them are in one video, the loop); the one under the pointer goes back to noise
-// and comes out of it again. The O is an eye that looks at the pointer. Scrolling flies into it, and on through Alex's pieces in one go
-// (film.ts), until the lids close.
+// and then moves (all of them are in one video, the loop). The O is an eye that looks at the pointer.
+// Scrolling flies into it, and on through Alex's pieces in one go (film.ts), until the lids close.
+//
+// All of that lies in water, as the lines at the top of the other pages do (water.ts): the pointer draws a
+// wake through the letters and through the film, and what is seen there sways, and its colours part a
+// little. (It used to go back to blocks and noise under the pointer, like an old TV, said the owner.)
 //
 // The letters lie where their buttons do (playground.astro sets them; a click opens the picture), so
-// without WebGL or with reduced motion those buttons, with their pictures, are the word.
+// without WebGL or with effects off those buttons, with their pictures, are the word.
 //
-// Coming from another page, the rings open it as they do every page (sweep.ts), once the letters are
-// there; each letter comes out of its noise as their edge gets to it.
-import { gsap, lenis, reduced } from './motion';
+// Coming from another page, a swell opens it as it does every page (sweep.ts), once the letters are
+// there; each letter comes out of its noise as that gets to it.
+import { finePointer, gsap, lenis, reduced } from './motion';
 import { film as openFilm } from './film';
 import { whenStarted } from './stretch';
 import { onceOpen, passes } from './opening';
 import { sweep } from './sweep';
+import { pool, WATER } from './water';
+import fits from '../assets/playground/film/fit.json';
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -23,39 +28,56 @@ const smooth = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** in the first picture of the film: the middle of the eye, and how far out the iris goes (in its widths) */
+/** in the first still: the middle of the eye, and how far out the iris goes (in its widths) */
 const EYE = { x: 0.5031, y: 0.4984, iris: 0.186 };
 const SHAPE = 16 / 9;
-/** how long a letter takes to come out of the noise, and from one to the next (seconds); and once the
- * pointer is on it, how far back it goes, how long that takes then, and how far its plates part */
-const FORM = { long: 1.7, next: 0.11, back: 0.3, again: 1.1, split: 0.035 };
+/** how long a letter takes to come out of the noise, and from one to the next (seconds) */
+const FORM = { long: 1.7, next: 0.11 };
+/** How far the pointer's water pushes aside what lies in it (px, where it slopes by 1), how far it can at
+ * the most, and how much further than its green its red goes, and its blue less far (0 to 1): they part, as
+ * light does in glass. */
+const STIR = { far: 21, most: 27, part: 0.3 };
 /** how far from a piece (in flights) the film stands still on it, and the piece itself is seen, sharper
  * than the film can be */
 const HOLD = 0.1;
 /** how much of a picture's width a phone held upright gets to see */
 const SLIM = 416 / 1280;
-/** On a phone held upright, where the film lies: the video model drew the eye it starts with a little
- * left of the middle of what a phone sees (see FIT), so there the film is moved right (`x`, in the
- * widths of the whole picture), and a little up (`y`, in screen heights: the owner asked for both), and
- * made as much larger as it takes to cover the screen still (`grow`). */
-const UPRIGHT = { x: 0.006, y: -0.015, grow: 1.032 };
-/** How each piece lies on the film's frames: the video model made its pictures a little smaller, flatter
- * and higher up than the piece it was given (some 3%), so the still, seen in their place, is laid the
- * same way, or it does not line up with them (a doubled picture as one fades into the other). For each
- * still, on the last frame of the flight that comes to it and on the first of the one that leaves it:
- * its scale across and down, and how far it is moved (in its widths and heights), measured by laying
- * one over the other where they match best. A film made again has to be measured again. */
-const FIT: [number[], number[]][] = [
-  [[1.022, 1.043, 0.009, 0.0326], [1.016, 1.037, 0.009, 0.0328]],
-  [[1.015, 1.037, 0.009, 0.0158], [1.013, 1.034, 0.0088, 0.0153]],
-  [[1.0165, 1.0385, 0.009, 0.016], [1.0135, 1.0345, 0.009, 0.016]],
-  [[1.016, 1.037, 0.009, 0.0328], [1.016, 1.036, 0.009, 0.0333]],
-  [[1.0185, 1.0365, 0.0093, 0.0333], [1.0185, 1.0365, 0.009, 0.0328]],
-  [[1.015, 1.035, 0.009, 0.033], [1.015, 1.036, 0.0093, 0.0328]],
-  [[1.024, 1.042, 0.009, 0.0333], [1.016, 1.035, 0.009, 0.0328]],
-  [[1.019, 1.039, 0.009, 0.0328], [1.017, 1.038, 0.009, 0.0325]],
-];
-const AS_IS = [1, 1, 0, 0];
+/** How far the pointer steers the film (across and down, in screen widths), and how much larger all of it
+ * lies because of that (it was no larger than the screen at the eye, and grew as the film set out). */
+const STEER = { x: 0.01, y: 0.006, room: 1.025 };
+/** On a phone held upright, where the pictures lie: a little right of the screen's middle (`x`, in the
+ * widths of a whole picture) and a little up (`y`, in screen heights). The owner asked for both, for the
+ * eye it starts with: that one's own middle is there. Of the pieces after it the film's middle is, which
+ * shows a little more of what is below. */
+const UPRIGHT = { x: 0.006, y: -0.015 };
+/** How the film lies on the stills. The video model drew what it was given some 3% smaller, flatter and
+ * higher up, and not everywhere by as much. The stills were laid on the film's frames once, each stretched
+ * and moved as a whole: then the eye slid by 30px as the film took over from it, every piece lay too high,
+ * and a doubled edge was left here and there (the owner saw it, on computers of any size). So now the
+ * stills lie still, in the middle of the screen, and the film is bent onto them: for the first and the
+ * last frame of every flight there is a grid that says how far from a point of the still the frame has
+ * the same thing (across and down, in widths and heights; scripts/fit.mjs measures it, to a tenth of a
+ * pixel). On its way from the one to the other a flight goes over from the one grid to the other. */
+const GRIDS = fits.flights.flat().map((steps) => {
+  const at = [0, 0];
+  return Float32Array.from(steps, (step, i) => (at[i % 2] += step) / fits.fine);
+});
+/** The point of the still that is seen at a point of the frame, by one of the grids. */
+const under = (grid: Float32Array, u: number, v: number) => {
+  const { cols, rows } = fits;
+  const far = (x: number, y: number) => {
+    const gx = clamp(x, 0, 1) * (cols - 1), gy = clamp(y, 0, 1) * (rows - 1);
+    const i = Math.min(cols - 2, Math.floor(gx)), j = Math.min(rows - 2, Math.floor(gy)), k = (j * cols + i) * 2;
+    return [0, 1].map((a) => mix(mix(grid[k + a], grid[k + 2 + a], gx - i), mix(grid[k + cols * 2 + a], grid[k + cols * 2 + 2 + a], gx - i), gy - j));
+  };
+  let x = u, y = v;
+  for (let i = 0; i < 4; i++) {
+    const [dx, dy] = far(x, y);
+    x = u - dx;
+    y = v - dy;
+  }
+  return { x, y };
+};
 /** the letters in the loop: five in a row */
 const LOOP = 'playgrund';
 
@@ -72,17 +94,34 @@ void main() {
   gl_Position = vec4(p.x, -p.y, 0., 1.);
 }`;
 
+/** The pointer's water: how far what is seen at a spot is pushed aside by it (px), and the light on it. */
+const STIRRED = `
+uniform vec2 uStage;
+uniform float uStir;       // how far it pushes (0: it is still)
+${WATER}
+float shine = 0.;          // how much light it catches here (from the upper left)
+vec2 stirred(vec2 p) {
+  if (uStir <= 0.) return vec2(0.);
+  vec2 g = slope(p / uStage);
+  float v = clamp(dot(g, vec2(.507, .862)) * 1.2 - .15, 0., 1.);
+  shine = v * v;
+  g *= uStir;
+  return g / (1. + length(g) / ${STIR.most.toFixed(1)});
+}`;
+
 const LETTER = `#version 300 es
 precision highp float;
 in vec2 vQ;
 in vec2 vP;
 out vec4 o;
+uniform vec4 uBox;
 uniform sampler2D uStill, uLoop;
 uniform vec4 uCell;        // its place in the loop
 uniform float uLive;       // the loop: 0 not there, 1 there
 uniform float uForm;       // out of the noise: 0 to 1
 uniform float uSplit;      // how far its plates are apart
-uniform float uFade, uTime;
+uniform float uFade;
+${STIRRED}
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * .1031);
   q += dot(q, q.yzx + 33.33);
@@ -92,6 +131,7 @@ vec3 still(vec2 q, float lod) { return textureLod(uStill, q, lod).rgb; }
 vec3 loop(vec2 q) { return textureLod(uLoop, uCell.xy + clamp(q, .004, .996) * uCell.zw, 0.).rgb; }
 vec3 pick(vec2 q) { return uLive <= 0. ? still(q, 0.) : uLive >= 1. ? loop(q) : mix(still(q, 0.), loop(q), uLive); }
 void main() {
+  vec2 push = stirred(vP) / uBox.zw;
   vec3 c;
   if (uForm < 1.) {
     // a few steps, each with less noise and more of the picture
@@ -102,81 +142,81 @@ void main() {
     vec3 grain = vec3(hash(at + s * 91.), hash(at + 17.3 + s * 57.), hash(at + 41.7 + s * 33.));
     float there = smoothstep(.015, .2, dot(still(vQ, 5.5), vec3(.33)));
     c = mix(soft, (soft * .7 + grain * .55) * there, smoothstep(0., .9, left)) * smoothstep(0., .12, uForm);
-  } else if (abs(uSplit) > .0004) {
-    vec2 d = vec2(uSplit, 0.);
-    vec3 a = pick(vQ + d), b = pick(vQ), e = pick(vQ - d);
-    c = vec3(a.r, b.g, e.b);
-  } else c = pick(vQ);
+  } else {
+    vec2 q = vQ + push, d = push * ${STIR.part} + vec2(uSplit, 0.);
+    c = pick(q);
+    if (abs(d.x) + abs(d.y) > .0004) {
+      c.r = pick(q + d).r;
+      c.b = pick(q - d).b;
+    }
+  }
   // (what is nearly black in a video is black)
-  c = max(c - .022, 0.) * 1.0225;
+  c = max(c - .022, 0.) * 1.0225 * (1. + shine * .8);
   vec2 e = smoothstep(vec2(0.), vec2(.03), vQ) * smoothstep(vec2(0.), vec2(.03), 1. - vQ);
   o = vec4(c * uFade * e.x * e.y, 1.);
 }`;
 
 const FILM = `#version 300 es
 precision highp float;
-in vec2 vQ;
+precision highp sampler2DArray;
 in vec2 vP;
 out vec4 o;
-uniform vec2 uStage;
 uniform sampler2D uA, uB;
 uniform float uMix;
-uniform vec3 uView;        // the middle of the eye (px), and how wide the picture is (px)
-uniform vec2 uEye;
-uniform float uShape;      // how much wider than high the picture is
+uniform vec3 uView;        // a point of the screen (px), and how wide a still is (px)
+uniform vec2 uEye;         // the point of the still that lies there
 uniform vec2 uMask;        // how far from there it is seen, and how softly that ends (in its widths)
 uniform float uEdge;       // how softly it ends at its own edges
 uniform vec2 uLook;        // where the eye looks
 uniform float uSplit;      // how far the plates are apart, outwards
 uniform float uShade;      // darker at the bottom, behind the words
-uniform float uForm, uTime;
+uniform float uForm;
 uniform vec2 uLids;        // how far they are open (px), how far they are pulled
-uniform sampler2D uTrail;  // where the pointer has been (how noisy it is there)
 uniform sampler2D uStill;  // the piece it has come to
-uniform vec2 uSharp;       // how much of that is seen instead, and how much of its width
-uniform vec4 uFit;         // how it lies on the frames: its scale across and down, how far it is moved
+uniform float uSharp;      // how much of that is seen instead
+uniform sampler2DArray uGrids; // how the film lies on the stills
+uniform vec4 uBent;        // the grid of the piece it comes from, of the one it goes to, how far it is between them; is it bent at all
+uniform float uSlim;       // how much of a frame's width there is
+${STIRRED}
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * .1031);
   q += dot(q, q.yzx + 33.33);
   return fract((q.x + q.y) * q.z);
 }
-vec3 at(vec2 uv) {
-  vec3 c = uMix <= 0. ? textureLod(uA, uv, 0.).rgb : mix(textureLod(uA, uv, 0.).rgb, textureLod(uB, uv, 0.).rgb, uMix);
-  if (uSharp.x <= 0.) return c;
-  vec2 s = .5 + (vec2(.5 + (uv.x - .5) * uSharp.y, uv.y) - .5) * uFit.xy + uFit.zw;
+// what is seen at a point of the still
+vec3 at(vec2 s) {
+  vec2 uv = s;
+  if (uBent.w > 0.) {
+    const vec2 size = vec2(${fits.cols}., ${fits.rows}.);
+    vec2 q = (clamp(s, 0., 1.) * (size - 1.) + .5) / size;
+    uv += mix(textureLod(uGrids, vec3(q, uBent.x), 0.).rg, textureLod(uGrids, vec3(q, uBent.y), 0.).rg, uBent.z);
+    uv.x = .5 + (uv.x - .5) / uSlim;
+  }
+  vec3 c = textureLod(uA, uv, 0.).rgb;
+  if (uMix > 0.) c = mix(c, textureLod(uB, uv, 0.).rgb, uMix);
+  if (uSharp <= 0.) return c;
   // (where the frames go further than the piece, they stay)
   vec2 there = smoothstep(vec2(0.), vec2(.012), s) * smoothstep(vec2(0.), vec2(.012), 1. - s);
-  return mix(c, textureLod(uStill, s, 0.).rgb, uSharp.x * there.x * there.y);
+  return mix(c, textureLod(uStill, s, 0.).rgb, uSharp * there.x * there.y);
 }
 void main() {
-  // where the pointer has been the picture is back to blocks and noise, and comes out of them again:
-  // large blocks, smaller ones, all of it
-  vec2 p = vP;
-  float noise = 0.;
-  for (int i = 0; i < 4; i++) {
-    float size = 24. / exp2(float(i));
-    vec2 block = (floor(vP / size) + .5) * size;
-    float n = textureLod(uTrail, block / uStage, 0.).r + (hash(block) - .5) * .16;
-    if (n > .72 - .2 * float(i)) {
-      p = block;
-      noise = .3 + .1 * float(3 - i);
-      break;
-    }
-  }
-  vec2 d = (p - uView.xy) / uView.z;
+  vec2 push = stirred(vP);
+  vec2 d = (vP + push - uView.xy) / uView.z;
   float r = length(d);
   d -= uLook * (1. - smoothstep(0., ${(EYE.iris * 0.98).toFixed(4)}, r));
-  vec2 uv = uEye + d * vec2(1., uShape);
-  vec2 away = (uv - .5) * uSplit;
-  vec3 c = abs(uSplit) < .0005 ? at(uv) : vec3(at(uv + away).r, at(uv).g, at(uv - away).b);
+  const vec2 shape = vec2(1., ${SHAPE.toFixed(5)});
+  vec2 uv = uEye + d * shape;
+  vec2 away = (uv - .5) * uSplit + push * ${STIR.part} / uView.z * shape;
+  vec3 c = at(uv);
+  if (abs(away.x) + abs(away.y) > .00015) {
+    c.r = at(uv + away).r;
+    c.b = at(uv - away).b;
+  }
+  c *= 1. + shine * .35;
   c *= 1. - smoothstep(uMask.x - uMask.y, uMask.x, r);
   if (uEdge > 0.) {
     vec2 m = smoothstep(vec2(0.), vec2(uEdge), uv) * smoothstep(vec2(0.), vec2(uEdge), 1. - uv);
     c *= m.x * m.y;
-  }
-  if (noise > 0.) {
-    vec2 g = p + floor(uTime * 14.) * 13.7;
-    c = mix(c, c * .55 + vec3(hash(g), hash(g + 17.3), hash(g + 41.7)) * (.1 + dot(c, vec3(.42))), noise);
   }
   if (uForm < 1.) {
     float s = floor(uForm * 16.) / 16., left = 1. - s;
@@ -200,25 +240,25 @@ void main() {
 export function initPlayground() {
   const root = document.querySelector<HTMLElement>('[data-pg]');
   if (!root) return;
-  let rings!: () => void;
-  sweep(new Promise<void>((done) => (rings = done)));
+  let opens!: () => void;
+  sweep(new Promise<void>((done) => (opens = done)));
   const ready = () => window.intro?.ready();
   const plain = () => {
     root.classList.add('is-plain');
     ready();
-    rings();
+    opens();
   };
   if (reduced) return plain();
   try {
-    if (!run(root, ready, rings)) plain();
+    if (!run(root, ready, opens)) plain();
   } catch (err) {
     console.error('playground:', err);
     plain();
   }
 }
 
-/** Says whether it could. `ready`: what is seen first is there; `rings`: the rings may open the page. */
-function run(root: HTMLElement, ready: () => void, rings: () => void): boolean {
+/** Says whether it could. `ready`: what is seen first is there; `opens`: the page may open. */
+function run(root: HTMLElement, ready: () => void, opens: () => void): boolean {
   const html = document.documentElement;
   const stage = root.querySelector<HTMLElement>('[data-pg-stage]')!;
   const canvas = root.querySelector<HTMLCanvasElement>('[data-pg-canvas]')!;
@@ -241,7 +281,7 @@ function run(root: HTMLElement, ready: () => void, rings: () => void): boolean {
     at: el.dataset.at!.split(' ').map(Number),
     cell: LOOP.indexOf(el.dataset.letter!),
     x: 0, y: 0, w: 0, h: 0,
-    form: 0, split: 0,
+    form: 0,
     /** how much nearer than the O it hangs: it is passed the sooner */
     near: 0.1 + ((i * 0.618 + 0.3) % 1) * 0.55,
     tex: null as WebGLTexture | null,
@@ -280,7 +320,8 @@ function run(root: HTMLElement, ready: () => void, rings: () => void): boolean {
     return t;
   };
   let letter!: NonNullable<ReturnType<typeof program>>, movie!: typeof letter;
-  let loopTex: WebGLTexture, black: WebGLTexture, trailTex: WebGLTexture;
+  let loopTex: WebGLTexture, black: WebGLTexture, gridTex: WebGLTexture;
+  const water = pool(gl, 2);
   let pics: (WebGLTexture | null)[] = [];
   const setUp = () => {
     const a = program(LETTER), b = program(FILM);
@@ -294,9 +335,13 @@ function run(root: HTMLElement, ready: () => void, rings: () => void): boolean {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     loopTex = texture(false);
     black = texture(false);
-    trailTex = texture(false);
+    gridTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, gridTex);
+    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RG16F, fits.cols, fits.rows, GRIDS.length, 0, gl.RG, gl.FLOAT, new Float32Array(GRIDS.flatMap((g) => [...g])));
+    for (const [what, how] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, what, how);
     pics = stills.map(() => null);
     letters.forEach((l) => (l.tex = null));
+    water.fresh();
     gl.clearColor(9 / 255, 9 / 255, 10 / 255, 1);
     // (light is added to light: what is black in a picture is not there)
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
@@ -325,6 +370,8 @@ function run(root: HTMLElement, ready: () => void, rings: () => void): boolean {
       Object.assign(l, { x: r.left - s.left, y: r.top - s.top, w: r.width, h: r.height });
     });
     if (!flights || slim !== W / H < 0.6) open();
+    lay();
+    water.size(W, H);
     dirty = true;
   };
 
@@ -427,61 +474,36 @@ function run(root: HTMLElement, ready: () => void, rings: () => void): boolean {
     flights?.load(i);
   };
 
-  /* ---------- the pointer, in the film: what it passes over turns back into noise for a moment ---------- */
-  const TRAIL = { w: 72, h: 45, wide: 0.085, fade: 1.5 };
-  const trail = new Float32Array(TRAIL.w * TRAIL.h), trailBytes = new Uint8Array(trail.length);
-  let trailOn = false;
-  let was: { x: number; y: number } | null = null;
-  const stir = (x: number, y: number) => {
-    const from = was ?? { x, y };
-    was = { x, y };
-    const r = Math.max(W * TRAIL.wide, 46), cw = W / TRAIL.w, ch = H / TRAIL.h;
-    const far = Math.hypot(x - from.x, y - from.y);
-    const steps = Math.min(24, Math.ceil(far / (r * 0.4)));
-    const push = Math.min(0.6, far / 40);
-    for (let i = 1; i <= steps; i++) {
-      const px = mix(from.x, x, i / steps), py = mix(from.y, y, i / steps);
-      for (let cy = Math.max(0, Math.floor((py - r) / ch)); cy <= Math.min(TRAIL.h - 1, (py + r) / ch); cy++) {
-        for (let cx = Math.max(0, Math.floor((px - r) / cw)); cx <= Math.min(TRAIL.w - 1, (px + r) / cw); cx++) {
-          const d = Math.hypot((cx + 0.5) * cw - px, (cy + 0.5) * ch - py) / r;
-          if (d < 1) trail[cy * TRAIL.w + cx] = Math.min(1, trail[cy * TRAIL.w + cx] + (1 - d * d) ** 2 * push);
-        }
-      }
-    }
-    trailOn = true;
-  };
-  const stepTrail = (dt: number) => {
-    if (!trailOn) return;
-    let most = 0;
-    const less = Math.exp(-TRAIL.fade * dt);
-    for (let i = 0; i < trail.length; i++) {
-      const v = (trail[i] = Math.max(0, trail[i] * less - dt * 0.05));
-      if (v > most) most = v;
-      trailBytes[i] = v * 255;
-    }
-    if (most < 0.02) {
-      trailOn = false;
-      trail.fill(0);
-      trailBytes.fill(0);
-    }
-    gl.bindTexture(gl.TEXTURE_2D, trailTex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, TRAIL.w, TRAIL.h, 0, gl.RED, gl.UNSIGNED_BYTE, trailBytes);
-    dirty = true;
-  };
-
   /* ---------- drawing ---------- */
   let pos = 0, speed = 0; // where the page is (in screens), and how fast it goes
   let dirty = true, time = 0;
   const look = { x: 0, y: 0, toX: 0, toY: 0 };
   const lids = { pull: 0, v: 0 };
-  const cover = () => Math.max(W, H * SHAPE);
-  /** Where the film lies while nothing steers it: its middle (px), and how much larger it is than it
-   * takes to cover the screen (UPRIGHT, on a phone held upright; never so far that a side shows). */
-  const lies = () => {
-    if (!slim) return { x: W / 2, y: H / 2, grow: 1 };
-    const { x, y, grow } = UPRIGHT;
-    const room = (Math.max(W, H * SLIM * SHAPE) * grow - W) / 2;
-    return { x: W / 2 + Math.min(room, x * cover() * grow), y: H / 2 + y * H, grow };
+  /** Where the stills lie while nothing steers them: the point of the screen (px) their middle is at, or (on
+   * a phone held upright, see UPRIGHT; not the first) the point of each the film's middle is at; and how wide they
+   * are (px): as it takes for the stills, and for the film on them, whose frames end a little sooner, to
+   * cover the screen. The same for all, so that none moves while it is looked at. */
+  let place = { x: 0, y: 0, wide: 1, mids: [{ x: 0.5, y: 0.5 }] };
+  const lay = () => {
+    const x = W / 2 + (slim ? UPRIGHT.x * H * SHAPE : 0), y = H / 2 + (slim ? UPRIGHT.y * H : 0);
+    // (the still each frame belongs to: the first of a flight to the one it leaves, the last to the next)
+    const at = (n: number) => GRIDS.filter((_, k) => Math.ceil(k / 2) === n);
+    const mids = Array.from({ length: FLIGHTS + 1 }, (_, n) => {
+      const both = slim && n ? at(n).map((grid) => under(grid, 0.5, 0.5)) : [];
+      return both.length ? { x: both.reduce((t, m) => t + m.x, 0) / both.length, y: both.reduce((t, m) => t + m.y, 0) / both.length } : { x: 0.5, y: 0.5 };
+    });
+    let wide = slim ? 0 : Math.max(W, H * SHAPE);
+    mids.forEach((mid, n) => at(n).forEach((grid) => {
+      const half = slim ? SLIM / 2 : 0.5;
+      for (const v of [0.02, 0.35, 0.65, 0.98]) wide = Math.max(wide, x / (mid.x - under(grid, 0.5 - half, v).x), (W - x) / (under(grid, 0.5 + half, v).x - mid.x));
+      for (const u of slim ? [0.4, 0.5, 0.6] : [0.02, 0.35, 0.65, 0.98]) wide = Math.max(wide, (y * SHAPE) / (mid.y - under(grid, u, 0).y), ((H - y) * SHAPE) / (under(grid, u, 1).y - mid.y));
+    }));
+    place = { x, y, wide: wide * (finePointer ? STEER.room : 1), mids };
+  };
+  /** The point of the stills that lies at `place`, as the film goes from one to the next (`t`: 0 to 1). */
+  const middle = (i: number, t: number) => {
+    const { mids } = place, a = mids[i] ?? mids[0], b = mids[i + 1] ?? a;
+    return { x: mix(a.x, b.x, t), y: mix(a.y, b.y, t) };
   };
   const strip = () => gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   const bind = (unit: number, t: WebGLTexture | null) => {
@@ -489,16 +511,21 @@ function run(root: HTMLElement, ready: () => void, rings: () => void): boolean {
     gl.bindTexture(gl.TEXTURE_2D, t ?? black);
   };
 
+  const stir = (u: typeof movie.u) => {
+    gl.uniform1f(u.uStir, water.moves ? STIR.far * clamp(W / 900, 0.6, 1) : 0);
+    water.use(u.uWater, u.uGrid);
+  };
+
   /** The word, and the eye that its O is; `z`: how far into it (0 to 1). */
   const drawWord = (z: number) => {
     const g = smooth(0, 1, z);
     // (it ends where the film starts)
-    const at = lies(), full = cover() * at.grow;
+    const at = place, full = at.wide, mid = middle(0, 0);
     const d0 = Math.min(eye.w, eye.h) * 1.03; // how wide the O is
     const s0 = d0 / (EYE.iris * 2), s1 = full;
     const s = Math.exp(mix(Math.log(s0), Math.log(s1), g));
     const x0 = eye.x + eye.w / 2, y0 = eye.y + eye.h / 2;
-    const x1 = at.x + (EYE.x - 0.5) * full, y1 = at.y + ((EYE.y - 0.5) * full) / SHAPE;
+    const x1 = at.x + (EYE.x - mid.x) * full, y1 = at.y + ((EYE.y - mid.y) * full) / SHAPE;
     const k = s1 > s0 ? (1 - s / s1) / (1 - s0 / s1) : 1 - g;
     const cx = x1 + (x0 - x1) * k, cy = y1 + (y0 - y1) * k;
     const f = s / s0;
@@ -511,7 +538,7 @@ function run(root: HTMLElement, ready: () => void, rings: () => void): boolean {
       gl.uniform2f(u.uStage, W, H);
       gl.uniform1i(u.uStill, 0);
       gl.uniform1i(u.uLoop, 1);
-      gl.uniform1f(u.uTime, time);
+      stir(u);
       bind(1, loopTex);
       letters.forEach((l) => {
         if (l === eye || !l.tex || l.form <= 0) return;
@@ -528,7 +555,7 @@ function run(root: HTMLElement, ready: () => void, rings: () => void): boolean {
         gl.uniform4f(u.uCell, (l.cell % 5) / 5, Math.floor(l.cell / 5) / 2, 0.2, 0.5);
         gl.uniform1f(u.uLive, l.form >= 1 ? live : 0);
         gl.uniform1f(u.uForm, l.form);
-        gl.uniform1f(u.uSplit, l.split + z * 0.02);
+        gl.uniform1f(u.uSplit, z * 0.02);
         gl.uniform1f(u.uFade, fade);
         strip();
       });
@@ -542,8 +569,9 @@ function run(root: HTMLElement, ready: () => void, rings: () => void): boolean {
     const wide = mix(EYE.iris, 1.5, smooth(0.25, 1, z) ** 1.6);
     const near = s * wide + 4;
     gl.uniform4f(u.uBox, cx - near, cy - near, near * 2, near * 2);
-    bind(0, pics[0]);
-    bind(1, pics[0]);
+    bind(3, pics[0]);
+    gl.uniform1f(u.uSharp, 1);
+    gl.uniform2f(u.uEye, EYE.x, EYE.y);
     gl.uniform3f(u.uView, cx, cy, s);
     gl.uniform2f(u.uMask, wide, mix(0.012, 0.6, smooth(0.2, 1, z)));
     // (while the screen is larger than the picture)
@@ -551,36 +579,30 @@ function run(root: HTMLElement, ready: () => void, rings: () => void): boolean {
     gl.uniform2f(u.uLook, look.x * 0.022 * (1 - g), look.y * 0.022 * (1 - g));
     gl.uniform1f(u.uForm, eye.form);
     gl.uniform1f(u.uSplit, z * (1 - z) * 0.03);
+    gl.uniform1f(u.uShade, smooth(0.6, 1, z)); // (all of it by the time the film takes over)
     strip();
   };
   const plainFilm = (u: typeof movie.u) => {
     gl.uniform2f(u.uStage, W, H);
     gl.uniform1i(u.uA, 0);
     gl.uniform1i(u.uB, 1);
-    gl.uniform2f(u.uEye, EYE.x, EYE.y);
-    gl.uniform1f(u.uShape, SHAPE);
+    bind(0, null);
+    bind(1, null);
     gl.uniform1f(u.uMix, 0);
     gl.uniform2f(u.uLook, 0, 0);
     gl.uniform1f(u.uSplit, 0);
     gl.uniform1f(u.uShade, 0);
     gl.uniform1f(u.uForm, 1);
     gl.uniform1f(u.uEdge, 0);
-    gl.uniform1f(u.uTime, time);
     gl.uniform2f(u.uLids, H * 4, 0);
-    gl.uniform1i(u.uTrail, 2);
-    bind(2, trailOn ? trailTex : null);
+    stir(u);
     gl.uniform1i(u.uStill, 3);
-    gl.uniform2f(u.uSharp, 0, 1);
-    gl.uniform4fv(u.uFit, AS_IS);
-  };
-  /** How the still near `p` is laid on the frames: as the flight that comes to it ends, then as the next
-   * one starts (it changes while only the still is seen). At the start of the film it comes from where
-   * the eye was, the still as it is, while nothing but the still is seen. */
-  const fit = (p: number) => {
-    const r = Math.round(p), [end, start] = FIT[r % stills.length] ?? [AS_IS, AS_IS];
-    const from = r === 0 ? AS_IS : end, to = r === 0 ? start : r >= FLIGHTS ? end : start;
-    const t = r === 0 ? smooth(0, HOLD * 0.35, p) : smooth(-HOLD * 0.35, HOLD * 0.35, p - r);
-    return from.map((v, k) => mix(v, to[k], t));
+    gl.uniform1f(u.uSharp, 0);
+    gl.uniform1i(u.uGrids, 4);
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, gridTex);
+    gl.uniform4f(u.uBent, 0, 0, 0, 0);
+    gl.uniform1f(u.uSlim, 1);
   };
   /** It dwells on the pieces, and hurries from one to the next. */
   const dwell = (t: number) => {
@@ -597,23 +619,22 @@ function run(root: HTMLElement, ready: () => void, rings: () => void): boolean {
     gl.useProgram(prog);
     plainFilm(u);
     const pic = flights?.at(i, t) ?? null;
-    const at = lies();
-    gl.uniform2f(u.uEye, 0.5, 0.5);
+    const at = place, mid = middle(i, t);
+    gl.uniform2f(u.uEye, mid.x, mid.y);
     if (pic) {
-      const shape = slim ? SLIM * SHAPE : SHAPE;
       bind(0, pic.a);
       bind(1, pic.b);
       gl.uniform1f(u.uMix, pic.mix);
-      gl.uniform1f(u.uShape, shape);
+      gl.uniform4f(u.uBent, i * 2, i * 2 + 1, t, 1);
+      gl.uniform1f(u.uSlim, slim ? SLIM : 1);
       const n = Math.round(p) % stills.length;
       still(n);
       if (pics[n]) {
         bind(3, pics[n]);
-        gl.uniform2f(u.uSharp, 1 - smooth(HOLD * 0.35, HOLD, Math.abs(p - Math.round(p))), slim ? SLIM : 1);
-        gl.uniform4fv(u.uFit, fit(p));
+        gl.uniform1f(u.uSharp, 1 - smooth(HOLD * 0.35, HOLD, Math.abs(p - Math.round(p))));
       }
       // (the pointer steers it a little)
-      gl.uniform3f(u.uView, at.x - look.x * steer * W * 0.01, at.y - look.y * steer * W * 0.006, Math.max(W, H * shape) * at.grow * (1 + 0.025 * steer));
+      gl.uniform3f(u.uView, at.x - look.x * steer * W * STEER.x, at.y - look.y * steer * W * STEER.y, at.wide);
     } else {
       // until it is there (or where it cannot be): the two pieces, one running into the other
       [i, i + 1].forEach((n) => still(n % stills.length));
@@ -622,7 +643,7 @@ function run(root: HTMLElement, ready: () => void, rings: () => void): boolean {
       bind(1, b ?? a);
       const m = smooth(0.3, 0.7, t);
       gl.uniform1f(u.uMix, m);
-      gl.uniform3f(u.uView, at.x, at.y, cover() * at.grow * (1 + 0.5 * t * (1 - t)));
+      gl.uniform3f(u.uView, at.x, at.y, at.wide * (1 + 0.5 * t * (1 - t)));
     }
     gl.uniform4f(u.uBox, 0, 0, W, H);
     gl.uniform2f(u.uMask, 9, 0.1);
@@ -638,36 +659,42 @@ function run(root: HTMLElement, ready: () => void, rings: () => void): boolean {
     else if (pos < END) drawFilm(clamp((pos - DIVE) / LONG, 0, FLIGHTS), clamp((pos - DIVE - LONG * FLIGHTS) / SHUT, 0, 1));
   };
 
-  /* ---------- the pointer, on the word ---------- */
-  let formed = false;
+  /* ---------- the pointer ---------- */
+  const pointer = { x: -1, y: -1 }; // where it is on the stage (-1: elsewhere)
+  /** how far down the screen the stage is (it stays at the top of it as long as the film lasts) */
+  const down = () => Math.max(0, top - scroll()) + Math.min(0, top + screen * END - scroll());
   letters.forEach((l) => {
-    l.el.addEventListener('pointerenter', (e) => {
-      if (e.pointerType !== 'mouse' || l.form < 1) return;
-      gsap.fromTo(l, { form: FORM.back }, { form: 1, duration: FORM.again, ease: 'sine.inOut' });
-      gsap.fromTo(l, { split: FORM.split }, { split: 0, duration: FORM.again * 1.4, ease: 'power2.out' });
-    });
+    l.el.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && water.drop(e.clientX, e.clientY - down(), 34, 2.2));
   });
   stage.addEventListener('pointermove', (e) => {
+    pointer.x = e.clientX;
+    pointer.y = e.clientY - down();
     if (e.pointerType !== 'mouse') return;
     if (pos >= DIVE) {
-      look.toX = (e.clientX / W) * 2 - 1;
-      look.toY = (e.clientY / H) * 2 - 1;
-      if (pos < DIVE + LONG * FLIGHTS) stir(e.clientX, e.clientY);
+      look.toX = (pointer.x / W) * 2 - 1;
+      look.toY = (pointer.y / H) * 2 - 1;
       return;
     }
-    was = null;
-    const x = e.clientX - (eye.x + eye.w / 2), y = e.clientY - (eye.y + eye.h / 2);
+    const x = pointer.x - (eye.x + eye.w / 2), y = pointer.y - (eye.y + eye.h / 2);
     const d = Math.hypot(x, y) || 1, far = Math.min(1, d / (eye.h * 1.4));
     look.toX = (x / d) * far;
     look.toY = (y / d) * far;
   });
-  stage.addEventListener('pointerleave', () => {
+  const away = () => {
+    pointer.x = -1;
     look.toX = look.toY = 0;
-    was = null;
+  };
+  stage.addEventListener('pointerleave', away);
+  stage.addEventListener('pointercancel', away);
+  stage.addEventListener('pointerup', (e) => e.pointerType !== 'mouse' && away());
+  stage.addEventListener('click', (e) => {
+    if (e.target instanceof Element && e.target.closest('a, button')) return;
+    water.drop(e.clientX, e.clientY - down(), 46, 3.4);
   });
 
   /* ---------- every frame, while it is on screen ---------- */
   let shown = -2, filming: boolean | null = null, lid = 0;
+  let formed = false; // all the letters have come out of the noise
   const words = (p: number, shut: number) => {
     // the name of the piece it is at
     const n = Math.round(p);
@@ -704,7 +731,10 @@ function run(root: HTMLElement, ready: () => void, rings: () => void): boolean {
     look.x += lx;
     look.y += ly;
     if (Math.abs(lx) + Math.abs(ly) > 0.0005) dirty = true;
-    stepTrail(dt);
+    const stirs = water.moves;
+    water.wake(pointer.x, pointer.y, dt);
+    water.step(dt);
+    if (stirs || water.moves) dirty = true;
     if (pos < DIVE) {
       const z = pos / DIVE;
       if (base) base.style.opacity = String(1 - smooth(0.04, 0.24, z));
@@ -714,7 +744,7 @@ function run(root: HTMLElement, ready: () => void, rings: () => void): boolean {
       }
       loopOn(z < 0.62 && tries <= 20);
       takeFrame();
-      if (!formed || letters.some((l) => l.form < 1 || l.split)) dirty = true;
+      if (!formed) dirty = true;
       // the next flight is fetched before it is needed
       if (formed || pos > 0.02) fetchFlight(0);
     } else {
@@ -775,10 +805,9 @@ function run(root: HTMLElement, ready: () => void, rings: () => void): boolean {
   whenStarted(() => {
     size();
     startLoop();
-    // (the rings that open the page wait for the letters, but not for long)
-    Promise.race([there, new Promise((done) => setTimeout(done, 200))]).then(rings);
-    // (under the intro, or before the rings that open the page, they wait until it goes; then each as the
-    // edge of its wave or of the rings gets to it)
+    // (the swell that opens the page waits for the letters, but not for long)
+    Promise.race([there, new Promise((done) => setTimeout(done, 200))]).then(opens);
+    // (under the intro, or before the swell sets out, they wait; then each as that gets to it)
     onceOpen(() => {
       let last = 0;
       letters.forEach((l, i) => {

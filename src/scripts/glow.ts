@@ -3,7 +3,7 @@
 // wave through them now and then parts their colours. Other things can have it too (`data-rings`),
 // around themselves or around a part of them (`data-rings-from`). One small canvas, which lies in
 // whichever button it is on, so it leans towards the pointer with it. Mouse and keyboard only, not
-// with reduced motion.
+// with effects off.
 import { gsap, reduced, finePointer } from './motion';
 
 /** from one ring to the next, and how far out they are to be seen (px) */

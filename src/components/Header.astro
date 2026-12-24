@@ -35,6 +35,17 @@ import { site } from '../data/site';
     mix-blend-mode: difference;
     pointer-events: none;
   }
+  /* effects off: the blending costs a slow computer frames while the page scrolls; a shade does it too */
+  :global(html:not(.has-effects, [data-theme='light'])) .hdr {
+    mix-blend-mode: normal;
+  }
+  :global(html:not(.has-effects, [data-theme='light'])) .hdr::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 -1.25rem;
+    z-index: -1;
+    background: linear-gradient(rgb(9 9 10 / 0.88), rgb(9 9 10 / 0.7) 48%, transparent);
+  }
   .hdr > * {
     pointer-events: auto;
   }

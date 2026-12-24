@@ -1,39 +1,39 @@
 // The engraving the site is drawn with: rings run out from a point (the logo, say), and how thick they
 // get on their way draws what there is to see: a picture, a name, a whole paragraph. They are the
-// surface of water: drops fall on it here and there, the pointer stirs it, and wherever it moves,
-// each line parts into the three colours it is printed in (the plates of the intro). A picture can
+// surface of water. The pointer stirs it, drops fall on it here and there, and where that moves them,
+// each line parts into the three colours it is printed in (the plates of the intro). And there is the
+// swell (sea.ts), plain white: whatever opens, closes or changes does so on its back. A picture can
 // also be there itself, in place of its lines; where the water moves, it turns back into them.
 //
 // How it works: one WebGL2 shader over a whole section (its stage).
 // - The shader asks the stage's own `tone` (a few lines of GLSL) which colour the lines have at a spot
 //   and how thick they are there, and works out whether the spot lies on one.
-// - The water is a small wave simulation (about 14,000 cells) worked out here each frame and handed over
-//   as slopes: how far the lines are pushed aside. Nothing of it runs while the water is still.
-// - Nothing is drawn while the stage is off screen, or while the menu covers it. With reduced motion
-//   it is drawn once, still.
-// - While a page opens, the top of it can be spread out over the whole screen (`spread`): the rings run on
-//   over the rest of the page, which is black until they have got there. Where the page is scrolled
-//   meanwhile the canvas goes along, and the rings are as much further out. Behind the edge of a page's
-//   opening (`trail`) come the pointer's three rings, cyan, yellow and pink: each follows it a little
-//   slower, so they part where it runs fast and lie on top of each other, white, where it is slow.
+// - The pointer's water is a small wave simulation (water.ts). Nothing of it runs while it is still.
+// - Nothing is drawn while the stage is off screen, or while the menu covers it. With effects off (`reduced`)
+//   there is no stage: every section has a version in plain type.
+// - A page, and the menu, open with a swell that runs out over the water (`open`): what is drawn comes to
+//   light on its back. The top of the page can be spread out over the whole screen for it (`spread`): it
+//   runs on over the rest of the page, which is black until it has got there. Where the page is scrolled
+//   meanwhile the canvas goes along, and the swell is as much further out. A smaller one brings in another
+//   picture or another title (`run`), and the menu goes on the back of one (`leave`).
+//   (There was another wave for all of that, a round bundle of rings in the three colours. Beside the
+//   swell the pages open with it looked like another site's, and the owner asked for one everywhere.)
 // lines.ts (the top of every page, and the next project), lines-about.ts (whose water lies still),
-// lines-contact.ts and menu.ts use it.
+// lines-contact.ts, sweep.ts and menu.ts use it.
 import { gsap, reduced, lenis, finePointer } from './motion';
+import { setsOut } from './opening';
+import { PICKUP, reaches, SEA, STILL, swell } from './sea';
+import { pool, WATER } from './water';
 
-/** how far the water pushes the lines aside (px), and how far it can at most */
+/** how far the pointer's water pushes the lines aside (px), and how far it can at most */
 const STIR = 22, MOST = 30;
-/** the water's steps a second */
-const RATE = 100;
 /** how many rings run out a second */
 const PACE = 0.35;
-/** how long a drop takes to sink in (seconds): all at once, it looked like a glitch */
-const SINK = 0.08;
 /** no drops fall until the pointer has left the water alone for this long (seconds) */
 const CALM = 2.5;
-/** The pointer's three rings at the edge of a page's opening (`trail`): how far behind it the cyan, the
-    yellow and the pink one keep (seconds: each follows it as the cursor's rings follow the pointer, so
-    the faster it runs the further apart they are), and over how many px from the logo they come up. */
-const TRAIL = { behind: [0.006, 0.03, 0.054], from: 40 };
+/** how long the swell a page opens with takes to run over the screen (seconds), and one that brings
+ * something in */
+const OPENING = 2, BRINGING = 1.9;
 
 export type Box = [x: number, y: number, w: number, h: number];
 export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -45,37 +45,33 @@ void main() {
   gl_Position = vec4(aQ * 2. - 1., 0., 1.);
 }`;
 
-const FRAG = (tone: string, sheet = false) => `#version 300 es
+const FRAG = ({ tone, sheet }: Spec) => `#version 300 es
 ${sheet ? '#define SHEET' : ''}
 precision highp float;
 out vec4 o;
 uniform vec2 uView;        // the stage, in CSS px
 uniform float uHigh;       // how far down it is drawn (its height; spread out, the screen's)
-uniform float uPage;       // spread out: from here on down it hides the page, until the rings get there
+uniform float uPage;       // spread out: from here on down it hides the page, until the swell gets there
 uniform vec2 uMid;         // the middle of the rings
 uniform vec2 uClear;       // around it: up to here no faint lines, from there on all of them
 uniform vec2 uFade;        // how far from the top and the bottom edge the faint lines fade
 uniform vec4 uGrow;        // down the stage: hairlines from x on, full from y up to z, hairlines before w
-uniform vec4 uWave;        // a wave: where it started, how far it has run, how strong it is
-uniform vec2 uGrid;        // the water's cells
 uniform float uDpr, uTime, uLight;
 uniform float uGap;        // from one ring to the next
 uniform float uTurn;       // how many rings have run out so far
-uniform float uDrawn;      // how far out they have been drawn (the opening)
-uniform vec2 uStir;        // how far the water pushes (0: it is still), and how far it can at most
-uniform float uBand;       // how broad a wave is
-uniform float uGone;       // how far out a sheet has dissolved (below 0: it has not)
-uniform vec4 uTrail;       // the pointer's rings behind an opening's edge: how far out the cyan, the yellow
-                           // and the pink one are, and how bright they are (0: not there)
-uniform sampler2D uWater;
+uniform vec2 uStir;        // how far the pointer's water pushes (0: it is still), and how far it can at most
+uniform float uDrawn;      // how far out things have been drawn (1e6: everything is there)
+uniform vec4 uSea;         // the swell it opens with: where that started, how far out it is (1e6: there is
+                           // none), and whether everything is plain white because of it (0 to 1)
+uniform float uLong;       // how long it is
+uniform vec4 uWave;        // one that brings something in: where it started, how far out it is, how long it
+                           // is (0: there is none)
+uniform float uGone;       // how far out the one is that takes a sheet along (below 0: it stays)
 
 const vec3 WHITE = vec3(.929, .918, .894), BLACK = vec3(.047, .047, .051);
 // the three plates: in light, on black; in ink, on paper
 const vec3 C0 = vec3(.098, .827, .878), Y0 = vec3(1., .8, .302), P0 = vec3(1., .478, .761);
 const vec3 C1 = vec3(0., .6, .74), Y1 = vec3(.98, .74, .0), P1 = vec3(.9, .1, .5);
-// the pointer's three rings, at the edge of an opening: how thick they are, and how far their glow
-// reaches (px)
-const vec2 TRAIL = vec2(2., 7.);
 
 float grow = 1.;              // how far the lines have grown here (0: hairlines)
 float ends = 1.;              // how near the stage's top or bottom edge this is (0: at it)
@@ -86,15 +82,20 @@ float firm = 0.;              // plain type, whatever moves
 
 vec3 plain() { return mix(WHITE, BLACK, uLight); }
 
-// which way the water slopes (smoothly: straight between its cells, the lines showed kinks)
-vec2 slope(vec2 uv) {
-  vec2 st = uv * uGrid - .5;
-  vec2 i = floor(st), f = st - i, f2 = f * f, f3 = f2 * f;
-  vec2 w0 = (1. - 3. * f + 3. * f2 - f3) / 6., w1 = (4. - 6. * f2 + 3. * f3) / 6., w3 = f3 / 6., w2 = 1. - w0 - w1 - w3;
-  vec2 g0 = w0 + w1, g1 = w2 + w3;
-  vec2 a = (i - .5 + w1 / g0) / uGrid, b = (i + 1.5 + w3 / g1) / uGrid;
-  return g0.y * (g0.x * texture(uWater, a).rg + g1.x * texture(uWater, vec2(b.x, a.y)).rg)
-       + g1.y * (g0.x * texture(uWater, vec2(a.x, b.y)).rg + g1.x * texture(uWater, b).rg);
+${WATER}
+${SEA}
+
+vec2 push = vec2(0.);         // how far what lies in the water is moved here
+float lit = 0., wet = 0.;     // how much of the light a swell catches here, and how much of its lines shows
+
+// a swell on its way: d is where this spot is, seen from where it started, much: how much of its light is to
+// be seen. Says how far it has gone past (in its lengths; below 0: it has not got here)
+float swells(vec2 d, float front, float len, float much) {
+  Water w = sea_(d, front, len, uTime);
+  push += w.g * len * .105;
+  lit = max(lit, w.lit * much);
+  wet = max(wet, w.wet * much);
+  return w.k;
 }
 
 // vec4 tone(vec2 s, vec2 p, float seen): the colour of the lines at a spot, and how thick they are
@@ -128,38 +129,50 @@ vec4 print(vec3 c, vec3 ink) {
 void main() {
   vec2 p = vec2(gl_FragCoord.x, uHigh * uDpr - gl_FragCoord.y) / uDpr;
   float from = length(p - uMid);
-  float since = uDrawn - from; // how far the edge of what is drawn has gone past here
-  float veil = p.y > uPage ? 1. - smoothstep(6., 110., since) : 0.;
-  if (since < 0.) { o = vec4(vec3(.0353, .0353, .0392) * veil, veil); return; }
-  float ahead = uGone < 0. ? 1e6 : from - uGone; // how far ahead of what dissolves the sheet this is
-  if (ahead < -190.) { o = vec4(0.); return; }
 
-  vec2 push = vec2(0.);
-  float crest = 0., seen = 1.;
-  if (uStir.x > 0.) {
-    push = slope(p / uView) * uStir.x;
-    push /= 1. + length(push) / uStir.y; // never so far that a face is no longer one
-    apart = min(.9, length(push) * .13);
+  // it comes to light on the back of a swell (before that sets out there is nothing to see). Under the
+  // intro it is there already, and only swims in one: the light on that is the intro's
+  bool opening = uDrawn < 1e5;
+  float k = opening ? -9. : 9.;
+  if (uSea.z < 1e5) k = swells(p - uSea.xy, uSea.z, uLong, 1.);
+  if (!opening) lit = wet = 0.;
+  float veil = p.y > uPage ? 1. - smoothstep(.1, 1.3, k) : 0.;
+  if (opening && (k < -.3 || (k > STILL && p.y > uView.y))) { o = vec4(vec3(.0353, .0353, .0392) * veil, veil); return; }
+  if (k < -1.2) { o = vec4(0.); return; } // (the intro still covers it)
+  float come = opening ? smoothstep(.2, 2., k) : 1.;
+#ifdef SHEET
+  // the sheet comes on the back of a swell, and goes on that of another
+  float sheet = opening ? smoothstep(.1, 1.3, k) : 1., near_ = 1.;
+  if (uGone >= 0.) {
+    float past = swells(p - uSea.xy, uGone, uLong, 1.);
+    if (past > 1.9) { o = vec4(0.); return; } // (behind its first crest the page is there again)
+    sheet *= 1. - smoothstep(.1, 1.3, past);
+    come *= 1. - smoothstep(-.1, 1., past);
+    near_ = 1. - smoothstep(.9, 1.5, past);
   }
+#endif
+
+  // the pointer's water
+  if (uStir.x > 0. && p.y < uView.y) {
+    vec2 w = slope(p / uView) * uStir.x;
+    w /= 1. + length(w) / uStir.y; // never so far that a face is no longer one
+    push += w;
+    apart = min(.9, length(w) * .13) * (1. - uSea.w);
+  }
+  // what a swell brings in is there behind it (it runs over the stage alone: its light goes out towards the
+  // top and the bottom of that, where it was cut off in a straight line)
+  float seen = 1.;
   if (uWave.w > 0.) {
-    vec2 d = p - uWave.xy;
-    float len = max(length(d), 1.);
-    float rough = sin(p.x * .021 + p.y * .013 + uTime) * 9. + sin(p.y * .027 - p.x * .011 - uTime * .7) * 8.;
-    float edge = (uWave.z - len + rough) / uBand;
-    crest = exp(-edge * edge) * uWave.w;
-    push += d / len * edge * crest * 16.;
-    apart = max(apart, crest);
-    seen = smoothstep(-.5, .75, edge);
+    float much = smoothstep(0., uFade.x * .5, p.y) * smoothstep(0., uFade.y * .5, uView.y - p.y);
+    seen = smoothstep(.1, 1.1, swells(p - uWave.xy, uWave.z, uWave.w, much));
   }
-  float lip = exp(-since / 90.); // fresh lines, at the opening
-  apart = max(apart, lip);
+
   grow = (1. - smoothstep(uGrow.y, uGrow.x, p.y)) * smoothstep(uGrow.w, uGrow.z, p.y);
   ends = smoothstep(0., uFade.x, p.y) * smoothstep(0., uFade.y, uView.y - p.y);
-
   vec2 s = p + push;
-  vec4 t = tone(s, p, seen);
-  vec3 ink = t.rgb;
-  float thick = t.a * smoothstep(0., 420., since);
+  vec4 t = p.y < uView.y ? tone(s, p, seen) : vec4(plain(), 0.);
+  vec3 ink = opening ? mix(plain(), t.rgb, smoothstep(.7, 1.8, k)) : t.rgb; // (the crest is white, whatever comes behind it)
+  float thick = t.a * come;
 
   // where on the rings this is; they sway a little, always
   vec2 d = p - uMid;
@@ -170,53 +183,35 @@ void main() {
 
   // an empty spot only shows a line where something moves; none right around the middle
   float clear = smoothstep(uClear.x, uClear.y, from);
-  float faint = (.13 + crest * .2 + min(.4, apart * .3) + lip * .4) * clear * ends;
+  float faint = (.13 + min(.4, apart * .3)) * ends * min(1., come * 4.) * clear;
   thick = min(thick * (1. - .25 * apart), mix(1.3, .34, apart));
-  thick = max(thick, (lip * .2 + crest * .015) * clear);
   vec3 c = vec3(ring(at, px, thick, faint));
   if (apart > .012) {
     c.r = ring(at - apart * .333, px, thick, faint);
     c.b = ring(at + apart * .333, px, thick, faint);
   }
   c *= mix(clear, 1., step(.02, thick));
-  c = mix(c, max(vec3(cover), ring(at, px, 0., faint)), whole * (1. - smoothstep(.12, .45, apart)));
-
+  c = mix(c, max(vec3(cover), ring(at, px, 0., faint)), whole * come * (1. - smoothstep(.12, .45, apart)));
   o = print(c, ink);
 
   // the picture itself, wherever nothing moves
-  shown *= (1. - smoothstep(.08, .5, apart)) * smoothstep(160., 640., since);
+  shown *= (1. - smoothstep(.08, .5, apart)) * smoothstep(.7, 2.7, k);
   o = o * (1. - shown.a) + shown;
-  o = mix(o, vec4(plain(), 1.), firm * smoothstep(0., 140., since));
-  o *= clamp(since * uDpr, 0., 1.);
+  o = mix(o, vec4(plain(), 1.), firm * smoothstep(.2, 1.4, k));
   o += vec4(vec3(.0353, .0353, .0392), 1.) * veil * (1. - o.a);
-
-  if (uTrail.w > 0. && uLight < .5) {
-    // the pointer's three rings trail the opening's edge, each a little further behind: they part
-    // where it runs fast and lie on top of each other where it is slow, one white ring (screened, as
-    // the cursor's are)
-    vec3 off = abs(from - uTrail.xyz);
-    vec3 k = (clamp((TRAIL.x * .5 - off) * uDpr + .5, 0., 1.) + exp(-off * off / (TRAIL.y * TRAIL.y)) * .32) * uTrail.w;
-    vec3 rgb = 1. - (1. - k.x * C0) * (1. - k.y * Y0) * (1. - k.z * P0);
-    o = vec4(o.rgb + rgb * (1. - o.rgb), o.a + max(k.x, max(k.y, k.z)) * (1. - o.a));
-  }
-
 #ifdef SHEET
-  // a sheet lies under it all. It dissolves the way the intro does: behind a wave it breaks up into
-  // rings, thinner and thinner, and light runs along the crest
-  o = vec4(o.rgb + vec3(.0353, .0353, .0392) * (1. - o.a), 1.) * clamp(since * uDpr, 0., 1.);
-  if (ahead < 60.) {
-    float left = pow(clamp(1. + ahead / 190., 0., 1.), 1.5);
-    o *= ahead > 0. ? 1. : clamp((uGap * .56 * left - abs(fract(at) - .5) * uGap) / px + .5, 0., 1.);
-    float light = min(1., ahead > 0. ? exp(-ahead * ahead / 25.) : exp(ahead / 22.));
-    vec4 l = print(vec3(ring(at - .13 * light, px, .16, 0.), ring(at, px, .16, 0.), ring(at + .13 * light, px, .16, 0.)) * light, WHITE);
-    o = o * (1. - l.a) + l;
-  }
+  o = vec4(o.rgb + vec3(.0353, .0353, .0392) * (1. - o.a), 1.) * sheet;
+  lit *= near_;
+  wet *= near_;
 #endif
+  // the swell itself, over it all: the lines show where it moves them, and swell to strokes where it
+  // catches the light, with a sheen on the water between them
+  if (wet > 0.) o += (vec4(plain(), 1.) - o) * max(ring(at, px, lit * .3, wet) * clear, lit * .07);
 }`;
 
-const UNIFORMS = ['uView', 'uHigh', 'uPage', 'uMid', 'uClear', 'uFade', 'uGrow', 'uWave', 'uGrid', 'uDpr', 'uTime', 'uLight', 'uGap', 'uTurn', 'uDrawn', 'uStir', 'uBand', 'uGone', 'uTrail', 'uWater'];
+const UNIFORMS = ['uView', 'uHigh', 'uPage', 'uMid', 'uClear', 'uFade', 'uGrow', 'uDpr', 'uTime', 'uLight', 'uGap', 'uTurn', 'uStir', 'uDrawn', 'uSea', 'uLong', 'uWave', 'uGone', 'uGrid', 'uWater'];
 
-/* ---------- pictures: one on show, and one a wave is bringing in ---------- */
+/* ---------- pictures: one on show, and one a swell is bringing in ---------- */
 /** Their GLSL, for a stage's `tone`: `pictures(s, seen)` is the colour of their lines, and how thick
     they are; it also sets `shown`, for those that are there themselves. */
 export const PICTURES = `
@@ -314,14 +309,13 @@ export function hang(e: Engraving, pictures: Hung[], place: (i: number, w: numbe
       files.forEach(upload);
     },
     size: () => list.forEach(put),
-    /** A wave runs out from a spot and leaves picture `i` behind it (how long it takes, and how it
-        picks up speed). */
-    bring(i: number, x: number, y: number, done?: () => void, time?: number, pickup?: number) {
+    /** A swell runs out from a spot and leaves picture `i` behind it. */
+    bring(i: number, x: number, y: number, done?: () => void, how?: Swell) {
       const over = () => {
         [self.a, self.b] = [i, -1];
         done?.();
       };
-      if (!e.run(x, y, over, time, pickup)) return false;
+      if (!e.run(x, y, over, how)) return false;
       self.b = i;
       return true;
     },
@@ -478,8 +472,8 @@ export interface Spec {
   still?: boolean;
   /** it is drawn on a sheet of its own, black, over the page (the menu) */
   sheet?: boolean;
-  /** the pointer's three rings trail the edge of its opening (a page's) */
-  trail?: boolean;
+  /** a page opens with it: until it has, its canvas is a little coarser */
+  opens?: boolean;
   /** there is a new context: make its textures */
   fresh?(e: Engraving): void;
   /** its size is known, or has changed: say where the middle of the rings is, measure, paint */
@@ -488,6 +482,10 @@ export interface Spec {
   /** just before it is drawn */
   draw?(e: Engraving): void;
 }
+
+/** How a swell runs: how long it takes to go over everything (seconds), and how large it is (1: as the one a
+    page opens with). */
+export type Swell = { time?: number; size?: number };
 
 export interface Engraving {
   gl: WebGL2RenderingContext;
@@ -502,20 +500,31 @@ export interface Engraving {
   scroll: number;
   dpr: number;
   mid: { x: number; y: number };
-  /** how far out the rings have been drawn, how many more have run out than would have by themselves,
-      and how far out its sheet has dissolved (-1: it has not) */
+  /** how far out things have been drawn (1e6: everything is there), how many more rings have run out than
+      would have by themselves, and how far out the swell is that takes its sheet along (-1: it stays) */
   state: { drawn: number; turn: number; gone: number };
-  wave: { x: number; y: number; r: number; strong: number };
+  /** the swell that brings something in: where it started, how far out it is, and how long it is (0: there
+      is none) */
+  wave: { x: number; y: number; front: number; len: number };
+  /** the one it opens with: where it started, how far out it is (1e6: there is none), and whether
+      everything is plain white because of it (1; 0: the water parts the plates again) */
+  sea: { x: number; y: number; front: number; white: number };
   /** where the pointer is (-1: elsewhere) */
   pointer: { x: number; y: number };
   at(uniform: string): WebGLUniformLocation | null;
   texture(unit: number): WebGLTexture;
-  /** Pushes the water down at a spot: all at once, or the way a drop does. */
-  press(x: number, y: number, radius: number, depth: number): void;
+  /** A drop falls on the water. */
   drop(x: number, y: number, radius: number, depth: number): void;
-  /** A wave runs out from a spot (how long it takes, and how it picks up speed on its way). Says
-      whether it does: there is only ever one. */
-  run(x: number, y: number, done?: () => void, time?: number, pickup?: number): boolean;
+  /** A swell runs out from a spot. Says whether it does: there is only ever one. */
+  run(x: number, y: number, done?: () => void, how?: Swell): boolean;
+  /** The page (or the menu) opens: a swell runs out from the middle of the rings, and what is drawn comes to
+      light on its back. (`starts`: it sets out, so long after this; `time`: it takes so long.) */
+  open(done: () => void, how?: { starts?: () => void; delay?: number; time?: number }): void;
+  /** Its sheet goes on the back of a swell, from the middle of the rings. */
+  leave(done: () => void, time?: number): void;
+  /** The page is there already, under the intro, which goes on the back of a swell: this is the same one,
+      and only makes what is drawn swim (from a spot on the stage, so far in so many seconds). */
+  arrive(x: number, y: number, far: number, time: number, done: () => void): void;
   draw(): void;
   size(): void;
   /** For the opening it is spread out over the whole screen: the rings run on over the rest of the page,
@@ -527,12 +536,13 @@ export interface Engraving {
 
 /** Readies a stage. Nothing is drawn until `start`. Null without WebGL. */
 export async function engrave(root: HTMLElement, canvas: HTMLCanvasElement, spec: Spec, broken: () => void = () => {}): Promise<Engraving | null> {
+  if (reduced) return null;
   const context = canvas.getContext('webgl2', { alpha: true, antialias: false, premultipliedAlpha: true });
   if (!context) return null;
   const gl = context;
   const html = document.documentElement;
   let u: Record<string, WebGLUniformLocation | null> = {};
-  let waterTex: WebGLTexture;
+  const water = pool(gl, 2);
 
   const e: Engraving = {
     gl,
@@ -545,13 +555,16 @@ export async function engrave(root: HTMLElement, canvas: HTMLCanvasElement, spec
     dpr: 1,
     mid: { x: 0, y: 0 },
     state: { drawn: 0, turn: 0, gone: -1 },
-    wave: { x: 0, y: 0, r: 0, strong: 0 },
+    wave: { x: 0, y: 0, front: 0, len: 0 },
+    sea: { x: 0, y: 0, front: 1e6, white: 0 },
     pointer: { x: -1, y: -1 },
     at: (name) => u[name],
     texture,
-    press,
     drop,
     run,
+    open,
+    leave,
+    arrive,
     draw,
     size,
     spread,
@@ -573,7 +586,7 @@ export async function engrave(root: HTMLElement, canvas: HTMLCanvasElement, spec
   const setUp = async () => {
     const parallel = gl.getExtension('KHR_parallel_shader_compile');
     const prog = gl.createProgram();
-    for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG(spec.tone, spec.sheet)]] as const) {
+    for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG(spec)]] as const) {
       const s = gl.createShader(type)!;
       gl.shaderSource(s, src);
       gl.compileShader(s);
@@ -591,11 +604,10 @@ export async function engrave(root: HTMLElement, canvas: HTMLCanvasElement, spec
     u = Object.fromEntries([...UNIFORMS, ...(spec.uniforms ?? [])].map((name) => [name, gl.getUniformLocation(prog, name)]));
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 2, 0, 0, 2]), gl.STATIC_DRAW); // one triangle over everything
-    if (!reduced) gl.enable(gl.SCISSOR_TEST);
+    gl.enable(gl.SCISSOR_TEST);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    waterTex = texture(2);
-    gl.uniform1i(u.uWater, 2);
+    water.fresh();
     gl.uniform2f(u.uClear, ...(spec.clear ?? [0, 1]));
     gl.uniform2f(u.uFade, ...((spec.fade ?? [0, 0]).map((v) => v || 0.01) as [number, number]));
     spec.fresh?.(e);
@@ -611,26 +623,39 @@ export async function engrave(root: HTMLElement, canvas: HTMLCanvasElement, spec
     e.screen = html.clientHeight;
     find();
     reach();
-    e.dpr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(4.6e6 / (e.vw * e.high)));
+    e.dpr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(4.6e6 / (e.vw * e.vh)));
     fit();
     spec.size(e);
-    sizeWater();
+    water.size(e.vw, e.vh);
+    water.use(u.uWater, u.uGrid);
     gl.uniform2f(u.uView, e.vw, e.vh);
-    gl.uniform1f(u.uDpr, e.dpr);
     gl.uniform1f(u.uGap, clamp(Math.sqrt(e.vw * e.screen) * 0.0049, 4.6, 8));
-    gl.uniform1f(u.uBand, 56 + e.vw * 0.018);
+    gl.uniform1f(u.uLong, (len = swell(e.vw, e.screen)));
   }
 
   let wide = false, page = 1e6; // it is spread out; from where on it hides the page
+  let len = 240; // how long the swell is that it opens with
   let slid = 0, most = 0; // how far down the canvas has gone along with the page; how far it has been scrolled
   /** (a phone's screen gets higher as its bars slide away) */
   const reach = () => (e.high = wide ? Math.max(e.vh, e.screen + (finePointer ? 0 : 120) - e.top) : e.vh);
+  /** How many dots the canvas has to a pixel of the page. Until the page has opened there are fewer on a
+      fine screen: everything moves then, and has to do so smoothly. (Not made smaller only when the
+      swell sets out: that kept the page waiting for a tenth of a second.) A sheet always has fewer: all it
+      does is open and close, over the whole screen. */
+  let opening = !!spec.opens;
+  let dots = 1;
+  const density = () => {
+    const room = 1 / (e.vw * e.high);
+    return Math.min(e.dpr, Math.sqrt(4.6e6 * room), opening || spec.sheet ? clamp(Math.sqrt(2.6e6 * room), 1, 1.6) : 2);
+  };
   /** The canvas, as high as what is drawn. */
   function fit() {
-    canvas.width = Math.round(e.vw * e.dpr);
-    canvas.height = Math.round(e.high * e.dpr);
-    canvas.style.height = wide ? `${e.high}px` : '';
+    dots = density();
+    canvas.width = Math.round(e.vw * dots);
+    canvas.height = Math.round(e.high * dots);
     gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.uniform1f(u.uDpr, dots);
+    canvas.style.height = wide ? `${e.high}px` : '';
     gl.uniform1f(u.uHigh, e.high + slid);
     gl.uniform1f(u.uPage, wide ? page : 1e6);
   }
@@ -658,65 +683,7 @@ export async function engrave(root: HTMLElement, canvas: HTMLCanvasElement, spec
     go(seen || wide);
   }
 
-  /* ---------- the water ---------- */
-  let gw = 8, gh = 8, cell = 10;
-  let now = new Float32Array(64), was = new Float32Array(64), slopes = new Float32Array(128);
-  let stirred = false; // it moves
-  function sizeWater() {
-    cell = Math.sqrt((e.vw * e.vh) / 14000);
-    gw = Math.max(8, Math.round(e.vw / cell));
-    gh = Math.max(8, Math.round(e.vh / cell));
-    now = new Float32Array(gw * gh);
-    was = new Float32Array(gw * gh);
-    slopes = new Float32Array(gw * gh * 2);
-    stirred = false;
-    gl.activeTexture(gl.TEXTURE2);
-    gl.bindTexture(gl.TEXTURE_2D, waterTex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, gw, gh, 0, gl.RG, gl.FLOAT, slopes);
-    gl.uniform2f(u.uGrid, gw, gh);
-  }
-  function press(px: number, py: number, radius: number, depth: number) {
-    const cx = px / cell - 0.5, cy = py / cell - 0.5, r = radius / cell;
-    const x0 = Math.max(1, Math.floor(cx - r * 2)), x1 = Math.min(gw - 2, Math.ceil(cx + r * 2));
-    const y0 = Math.max(1, Math.floor(cy - r * 2)), y1 = Math.min(gh - 2, Math.ceil(cy + r * 2));
-    for (let y = y0; y <= y1; y++) {
-      for (let x = x0; x <= x1; x++) now[y * gw + x] -= depth * Math.exp((-1.6 * ((x - cx) ** 2 + (y - cy) ** 2)) / (r * r));
-    }
-    stirred = true;
-  }
-  const ripple = () => {
-    for (let y = 1; y < gh - 1; y++) {
-      for (let x = 1, i = y * gw + 1; x < gw - 1; x++, i++) {
-        const v = now[i];
-        was[i] = (2 * v - was[i] + 0.3 * (now[i - 1] + now[i + 1] + now[i - gw] + now[i + gw] - 4 * v)) * 0.985;
-      }
-    }
-    [now, was] = [was, now];
-  };
-  const sendWater = () => {
-    let steepest = 0;
-    for (let y = 1; y < gh - 1; y++) {
-      for (let x = 1, i = y * gw + 1; x < gw - 1; x++, i++) {
-        const dx = now[i + 1] - now[i - 1], dy = now[i + gw] - now[i - gw];
-        slopes[i * 2] = dx;
-        slopes[i * 2 + 1] = dy;
-        steepest = Math.max(steepest, Math.abs(dx), Math.abs(dy));
-      }
-    }
-    if (steepest < 0.004) {
-      // too little to see: still again
-      stirred = false;
-      now.fill(0);
-      was.fill(0);
-    }
-    gl.activeTexture(gl.TEXTURE2);
-    gl.bindTexture(gl.TEXTURE_2D, waterTex);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gw, gh, gl.RG, gl.FLOAT, slopes);
-  };
-
   /* ---------- drawing ---------- */
-  const trail = [0, 0, 0]; // how far out the pointer's rings are, behind the edge of the opening
-  let trailed = 0; // when they last moved
   function draw() {
     if (!able) return;
     const time = gsap.ticker.time; // the same for every stage, so their rings meet
@@ -725,58 +692,103 @@ export async function engrave(root: HTMLElement, canvas: HTMLCanvasElement, spec
     spec.draw?.(e);
     gl.uniform4f(u.uGrow, on(a), on(b), on(c), on(d));
     gl.uniform2f(u.uMid, e.mid.x, e.mid.y);
-    gl.uniform4f(u.uWave, e.wave.x, e.wave.y, e.wave.r, e.wave.strong);
-    gl.uniform1f(u.uTime, reduced ? 0 : time % 3600);
-    gl.uniform1f(u.uTurn, reduced ? 0 : (time * PACE + e.state.turn) % 1);
+    gl.uniform4f(u.uWave, e.wave.x, e.wave.y, e.wave.front, e.wave.len);
+    gl.uniform1f(u.uTime, time % 3600);
+    gl.uniform1f(u.uTurn, (time * PACE + e.state.turn) % 1);
     slide();
-    const front = e.state.drawn + most;
-    gl.uniform1f(u.uDrawn, front);
+    gl.uniform1f(u.uDrawn, e.state.drawn + most);
     gl.uniform1f(u.uGone, e.state.gone);
-    if (spec.trail) {
-      const dt = Math.min(0.05, Math.max(0, time - trailed));
-      trailed = time;
-      const on = !reduced && front < 1e5;
-      trail.forEach((r, k) => (trail[k] = on ? r + (front - r) * (1 - Math.exp(-dt / TRAIL.behind[k])) : 0));
-      gl.uniform4f(u.uTrail, trail[0], trail[1], trail[2], on ? clamp(front / TRAIL.from, 0, 1) : 0);
-    }
+    gl.uniform4f(u.uSea, e.sea.x, e.sea.y, e.sea.front + most, e.sea.white);
     const push = clamp(e.vw / 900, 0.6, 1); // (gentler where everything is smaller)
-    gl.uniform2f(u.uStir, stirred ? STIR * push : 0, MOST * push);
+    gl.uniform2f(u.uStir, water.moves ? STIR * push : 0, MOST * push);
     gl.uniform1f(u.uLight, html.dataset.theme === 'light' ? 1 : 0);
-    if (!reduced) {
-      // only what is on screen, and what the page may scroll to before the next frame
-      const spare = e.screen * (finePointer ? 0.15 : 0.5);
-      const down = e.scroll - e.top - slid;
-      const from = clamp(down - spare, 0, e.high), to = clamp(down + e.screen + spare, 0, e.high);
-      gl.scissor(0, Math.floor((e.high - to) * e.dpr), canvas.width, Math.ceil((to - from) * e.dpr) + 1);
-    }
+    // only what is on screen, and what the page may scroll to before the next frame
+    const spare = e.screen * (finePointer ? 0.15 : 0.5);
+    const down = e.scroll - e.top - slid;
+    const from = clamp(down - spare, 0, e.high), to = clamp(down + e.screen + spare, 0, e.high);
+    gl.scissor(0, Math.floor((e.high - to) * dots), canvas.width, Math.ceil((to - from) * dots) + 1);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
-  function run(x: number, y: number, done?: () => void, time = 1.9, pickup = 2) {
-    if (e.wave.strong) return false;
-    Object.assign(e.wave, { x, y, r: -40, strong: 1 });
+
+  /* ---------- the swell ---------- */
+  const picksUp = (p: number) => p ** PICKUP;
+  /** how far it is from a spot to the furthest corner of what is drawn */
+  const corner = (x: number, y: number) => Math.hypot(Math.max(x, e.vw - x), Math.max(y, e.high - y));
+  function run(x: number, y: number, done?: () => void, { time = BRINGING, size = 1 }: Swell = {}) {
+    if (e.wave.len) return false;
+    Object.assign(e.wave, { x, y, front: 0, len: len * size });
     gsap.to(e.wave, {
-      r: Math.hypot(Math.max(x, e.vw - x), Math.max(y, e.vh - y)) + 180,
+      front: corner(x, y) + len * size * STILL,
       duration: time,
-      ease: (p) => p ** pickup,
-      onComplete: () => {
-        e.wave.strong = 0;
+      ease: picksUp,
+      onComplete() {
+        e.wave.len = 0;
         done?.();
       },
     });
     return true;
   }
+  /** A swell runs over the stage from a spot on it, so far in so many seconds. The water it has gone
+      through stays choppy for a while: drops fall into it here and there, right behind its front. */
+  function runs(x: number, y: number, far: number, time: number, step: () => void, done: () => void, more: gsap.TweenVars = {}) {
+    Object.assign(e.sea, { x, y, front: 0, white: 1 });
+    let next = len;
+    gsap.to(e.sea, {
+      front: far,
+      duration: time,
+      ease: picksUp,
+      overwrite: true,
+      onUpdate() {
+        step();
+        for (; next < e.sea.front - len * 0.3 && !spec.still; next += len * gsap.utils.random(0.22, 0.42)) {
+          const down = gsap.utils.random(0.05, 0.95) * e.vh - y, side = x < e.vw * 0.2 ? 1 : gsap.utils.random([-1, 1]);
+          const across = x + side * Math.sqrt(Math.max(0, next * next - down * down));
+          if (Math.abs(down) < next && across > 0 && across < e.vw) drop(across, y + down, len * gsap.utils.random(0.16, 0.26), gsap.utils.random(0.7, 1.5));
+        }
+      },
+      onComplete() {
+        e.sea.front = 1e6;
+        opening = false;
+        // (everything is still by then)
+        const sharp = () => dots < density() && (fit(), draw());
+        gsap.to(e.sea, { white: 0, duration: 1.2, ease: 'sine.in', onComplete: sharp });
+        done();
+      },
+      ...more,
+    });
+  }
+  function open(done: () => void, { starts, delay = 0.1, time = OPENING }: { starts?: () => void; delay?: number; time?: number } = {}) {
+    const { x, y } = e.mid;
+    const far = corner(x, y) + len * STILL;
+    const step = () => (e.state.drawn = e.sea.front);
+    const over = () => {
+      e.state.drawn = 1e6;
+      done();
+    };
+    runs(x, y, far, time, step, over, {
+      delay,
+      onStart() {
+        if (starts) setsOut(x, y + e.top - e.scroll, (px) => reaches(px, far, time));
+        starts?.();
+      },
+    });
+  }
+  function leave(done: () => void, time = 1) {
+    gsap.fromTo(e.state, { gone: 0 }, { gone: corner(e.mid.x, e.mid.y) + len * 1.9, duration: time, ease: picksUp, overwrite: true, onComplete: done });
+  }
+  function arrive(x: number, y: number, far: number, time: number, done: () => void) {
+    runs(x, y, far, time, () => {}, done);
+  }
 
   /* ---------- the pointer, and the drops ---------- */
-  const last = { x: -1, y: -1 };
   let calm = CALM; // how long the pointer has left the water alone
   let dry = 1.5; // until the next drop
-  const drops: { x: number; y: number; r: number; depth: number; left: number }[] = []; // sinking in
   function drop(x: number, y: number, r: number, depth: number) {
-    drops.push({ x, y, r, depth, left: SINK });
+    water.drop(x, y, r, depth);
     dry = spec.rain?.[1] ?? 0; // the next one can wait
   }
   const listen = () => {
-    const gone = () => (e.pointer.x = last.x = -1);
+    const gone = () => (e.pointer.x = -1);
     root.addEventListener('pointerenter', find);
     root.addEventListener('pointermove', (ev) => {
       e.pointer.x = ev.pageX;
@@ -791,49 +803,23 @@ export async function engrave(root: HTMLElement, canvas: HTMLCanvasElement, spec
       drop(ev.pageX, ev.pageY - e.top, 46, 3.4);
     });
   };
-  /** The pointer draws a wake. */
-  const stir = (dt: number) => {
-    const { x, y } = e.pointer;
-    calm += dt;
-    if (x < 0) return;
-    if (last.x >= 0 && (x !== last.x || y !== last.y)) {
-      const dx = x - last.x, dy = y - last.y, d = Math.hypot(dx, dy);
-      const n = Math.ceil(d / (cell * 1.2));
-      const depth = 0.2 + (Math.min(d / (dt * 60 || 1), 50) / 50) * 0.75;
-      for (let i = 1; i <= n; i++) press(last.x + (dx * i) / n, last.y + (dy * i) / n, Math.max(30, cell * 3.6), (depth * dt * 60) / Math.sqrt(n));
-      calm = 0;
-    }
-    last.x = x;
-    last.y = y;
-  };
   const drip = (dt: number) => {
-    for (const d of drops) {
-      const t = Math.min(dt, d.left);
-      press(d.x, d.y, d.r, (d.depth * t) / SINK);
-      d.left -= t;
-    }
-    while (drops.length && drops[0].left <= 0) drops.shift();
     if (!spec.rain || e.state.drawn < 1e6 || calm < CALM || (dry -= dt) > 0) return;
     const from = clamp(e.scroll - e.top, 0, e.vh), to = clamp(e.scroll - e.top + e.screen, 0, e.vh);
-    drop(e.vw * gsap.utils.random(0.04, 0.96), gsap.utils.random(from, to), Math.max(cell, 7) * gsap.utils.random(2.2, 3.4), gsap.utils.random(1.8, 3));
+    drop(e.vw * gsap.utils.random(0.04, 0.96), gsap.utils.random(from, to), Math.max(water.cell, 7) * gsap.utils.random(2.2, 3.4), gsap.utils.random(1.8, 3));
     dry = gsap.utils.random(...spec.rain);
   };
 
   /* ---------- every frame ---------- */
   let scrolled = scrollY;
   if (!lenis) addEventListener('scroll', () => (scrolled = scrollY), { passive: true });
-  let owed = 0; // time the water has yet to catch up with
   const tick = (_: number, ms: number) => {
     if (!able || (!spec.sheet && html.classList.contains('menu-covers'))) return;
     const dt = Math.min(ms, 50) / 1000;
     e.scroll = lenis ? lenis.scroll : scrolled;
-    stir(dt);
+    calm = water.wake(e.pointer.x, e.pointer.y, dt) ? 0 : calm + dt;
     drip(dt);
-    if (stirred) {
-      owed = Math.min(owed + dt, 5 / RATE);
-      for (; owed >= 1 / RATE; owed -= 1 / RATE) ripple();
-      sendWater();
-    }
+    water.step(dt);
     spec.frame?.(e, dt);
     draw();
   };
@@ -841,7 +827,7 @@ export async function engrave(root: HTMLElement, canvas: HTMLCanvasElement, spec
   const go = (on: boolean) => {
     if (on === going) return;
     going = on;
-    e.pointer.x = last.x = -1;
+    e.pointer.x = -1;
     if (on) gsap.ticker.add(tick);
     else gsap.ticker.remove(tick);
   };
@@ -855,11 +841,6 @@ export async function engrave(root: HTMLElement, canvas: HTMLCanvasElement, spec
       if (root.clientWidth !== e.vw || root.clientHeight !== e.vh) size();
       draw(); // a resized canvas is empty: filled again before it is shown
     }).observe(root);
-    if (reduced) {
-      draw();
-      new MutationObserver(draw).observe(html, { attributes: true, attributeFilter: ['data-theme'] });
-      return;
-    }
     new IntersectionObserver(([entry]) => {
       seen = entry.isIntersecting;
       if (seen) find();

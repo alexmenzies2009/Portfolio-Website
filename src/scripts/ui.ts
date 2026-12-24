@@ -11,15 +11,16 @@ const closest = (e: Event, sel: string) => (e.target instanceof Element ? e.targ
 /* ---------- cursor: a dot, and three rings that trail it, each a little slower than the last (so
    they part on the move and come together at rest); links open the rings, work turns them into a
    labelled disc ("View", "Zoom", "Play" from data-cursor). The system cursor is hidden only while the
-   custom one is on screen, and comes back in text fields and embeds. ---------- */
+   custom one is on screen, and comes back in text fields and embeds; with effects off it is all there is
+   (it never lags, however busy the page). ---------- */
 export function initCursor() {
   const el = document.querySelector<HTMLElement>('.cursor');
-  if (!el || !finePointer) return;
+  if (!el || !finePointer || reduced) return;
   const dot = el.querySelector<HTMLElement>('.cursor__dot')!;
   const label = el.querySelector<HTMLElement>('.cursor__label');
   const trailing = [...el.querySelectorAll<HTMLElement>('.cursor__ring, .cursor__tag')];
   const follow = trailing.map((part, i) => {
-    const duration = reduced ? 0 : [0.28, 0.4, 0.52, 0.34][i];
+    const duration = [0.28, 0.4, 0.52, 0.34][i];
     return { x: gsap.quickTo(part, 'x', { duration, ease: 'power3' }), y: gsap.quickTo(part, 'y', { duration, ease: 'power3' }) };
   });
   const all = [...trailing, dot];
@@ -143,6 +144,30 @@ export function initAccent() {
   }
 }
 
+/* ---------- effects on or off, for a smooth site on a slow computer: the switch in the menu. The choice
+   is kept for the next pages and visits; Base.astro reads it before anything is painted, so the page
+   starts again with it. ---------- */
+export function initEffects() {
+  const btn = document.querySelector<HTMLButtonElement>('[data-effects]');
+  if (!btn) return;
+  const chosen = () => localStorage.getItem('effects');
+  try {
+    chosen();
+  } catch {
+    return void (btn.hidden = true); // (the browser keeps nothing: it would be on again right away)
+  }
+  btn.setAttribute('aria-checked', String(!reduced));
+  if (reduced) btn.title = 'Switch the effects on';
+  btn.addEventListener('click', () => {
+    localStorage.setItem('effects', reduced ? 'on' : 'off');
+    location.reload();
+  });
+  // going back to a page the browser kept as it was before the choice
+  addEventListener('pageshow', (e) => {
+    if (e.persisted && chosen() === (reduced ? 'on' : 'off')) location.reload();
+  });
+}
+
 /* ---------- light / dark toggle ---------- */
 export function initTheme() {
   const btn = document.querySelector<HTMLButtonElement>('[data-theme-toggle]');
@@ -260,6 +285,7 @@ export function initPulseColours() {
 
 /* ---------- images fade in once loaded ---------- */
 export function initImages() {
+  if (reduced) return;
   html.classList.add('img-fade');
   document.querySelectorAll<HTMLImageElement>('img[loading="lazy"]').forEach((img) => {
     if (img.complete) img.classList.add('is-loaded');

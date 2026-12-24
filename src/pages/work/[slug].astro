@@ -6,6 +6,8 @@ import { Image, getImage } from 'astro:assets';
 import { render } from 'astro:content';
 import type { ImageMetadata } from 'astro';
 import { getWork, type Project } from '../../lib/work';
+import { longest } from '../../lib/text';
+import { widths } from '../../lib/rows';
 import Base from '../../layouts/Base.astro';
 import Arrow from '../../components/Arrow.astro';
 import { stack } from '../../data/site';
@@ -18,7 +20,7 @@ interface Props {
   entry: Project;
 }
 const { entry } = Astro.props;
-const { title, tagline, category, tags, tools, cover, gallery, link, video, accent, number } = entry.data;
+const { title, tagline, category, tags, tools, cover, gallery, poster, link, video, accent, number } = entry.data;
 const { Content } = await render(entry);
 
 const all = await getWork();
@@ -36,12 +38,13 @@ const toolList = tools.map((name) => {
 });
 
 // The film plays by itself, without sound and round and round, its controls hidden (`quiet`); a click on
-// it loads it again as it is to be watched, with its controls and its sound (`watch`; shelf.ts)
+// it loads it again as it is to be watched, with its controls and its sound (`watch`; player.ts). Until it
+// plays there is a still of it (poster.* in the project's folder, or else the cover)
 const embed = video
   ? video.provider === 'youtube'
     ? {
-        quiet: `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&mute=1&loop=1&playlist=${video.id}&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3&controls=0&disablekb=1&fs=0`,
-        watch: `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&loop=1&playlist=${video.id}&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3`,
+        quiet: `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&mute=1&loop=1&playlist=${video.id}&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3&controls=0&disablekb=1&fs=0&enablejsapi=1`,
+        watch: `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&loop=1&playlist=${video.id}&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3&enablejsapi=1`,
       }
     : {
         quiet: `https://player.vimeo.com/video/${video.id}?muted=1&autoplay=1&autopause=0&loop=1&dnt=1&controls=0&title=0&byline=0&portrait=0`,
@@ -51,10 +54,14 @@ const embed = video
 
 const full = async (img: ImageMetadata) => (await getImage({ src: img, width: Math.min(img.width, 2560), format: 'webp', quality: 84 })).src;
 const pictures = await Promise.all([cover, ...gallery].map(async (img, i) => ({ img, large: await full(img), alt: `${title} — ${category}, image ${i + 1} of ${gallery.length + 1}` })));
-/** How long the longest word of a name is: as large as it gets, it fits beside the pictures. */
-const longest = (name: string) => Math.max(...name.split(/[\s-]+/).map((w) => w.length));
 /** How many strips there are: the text, the pictures, the film, the next project. */
 const strips = 1 + pictures.length + (embed ? 1 : 0) + 1;
+// The plain page (effects off) has them one under the other beside the text; high ones share a row, so
+// that all rows are full and none is much higher than the screen. The film comes right after the first.
+const shapes = pictures.map(({ img }) => img.width / img.height);
+if (embed) shapes.splice(1, 0, 16 / 9);
+const wide = widths(shapes, [0.7], '--sh-gap', 3, Infinity);
+const lie = (i: number) => `--ar:${shapes[i].toFixed(4)};--w:${wide[i]}`;
 ---
 
 <Base title={`${title} · ${category}`} description={tagline} image={cover} accent={accent}>
@@ -136,12 +143,13 @@ const strips = 1 + pictures.length + (embed ? 1 : 0) + 1;
           <canvas class="sh__canvas" data-shelf-canvas aria-hidden="true"></canvas>
           {pictures.map((p, i) => (
             <>
-              <button class="sh__strip" type="button" data-strip="picture" data-lightbox={p.large} data-alt={p.alt} data-cursor="Zoom" aria-label={`Open image ${i + 1} of ${pictures.length}`}>
+              <button class="sh__strip" type="button" style={lie(i && embed ? i + 1 : i)} data-strip="picture" data-lightbox={p.large} data-alt={p.alt} data-cursor="Zoom" aria-label={`Open image ${i + 1} of ${pictures.length}`}>
                 <Image src={p.img} alt={p.alt} widths={[640, 960, 1280, 1800, 2400]} sizes="(min-width: 760px) 80vw, 100vw" quality={82} loading={i ? 'lazy' : 'eager'} />
               </button>
               {i === 0 && embed && (
-                <div class="sh__strip sh__strip--film" data-strip="film">
-                  <div class="sh__film" data-strip-open>
+                <div class="sh__strip sh__strip--film" style={lie(1)} data-strip="film">
+                  <Image src={poster ?? cover} alt="" widths={[640, 960, 1280, 1800, 2400]} sizes="(min-width: 760px) 80vw, 100vw" quality={82} loading="lazy" />
+                  <div class="sh__film" data-strip-open data-film>
                     <iframe data-src={embed.quiet} data-watch={embed.watch} title={`${title} — video`} allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>
                     <button class="sh__watch" type="button" data-watch-film data-cursor="Watch" aria-label="Watch the film with sound and its controls"></button>
                   </div>
@@ -313,14 +321,18 @@ const strips = 1 + pictures.length + (embed ? 1 : 0) + 1;
 
   /* ---------- its pictures: without the canvas, one under the other ---------- */
   .sh__box {
-    display: grid;
-    gap: clamp(0.75rem, 1.6vw, 1.75rem);
+    --sh-gap: clamp(0.75rem, 1.6vw, 1.75rem);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sh-gap);
     padding: 0 var(--gutter) clamp(4rem, 8vw, 8rem);
   }
   .sh__strip {
     position: relative;
+    flex: 0 0 100%;
     display: block;
-    width: 100%;
+    min-width: 0;
+    aspect-ratio: var(--ar);
     overflow: clip;
     border-radius: var(--radius);
     background: var(--surface);
@@ -328,16 +340,49 @@ const strips = 1 + pictures.length + (embed ? 1 : 0) + 1;
   .sh__strip :global(img) {
     display: block;
     width: 100%;
-    height: auto;
+    height: 100%;
+    object-fit: cover;
   }
+  /* The film lies over its still and is seen once it plays (is-on; player.ts). By itself it fills its block,
+     as the pictures do, and loses a little at its sides if that is higher than it is; to be watched all of
+     it is seen, on a dark ground. */
   .sh__film {
-    position: relative;
-    aspect-ratio: 16 / 9;
+    position: absolute;
+    inset: 0;
+    container-type: size;
+    overflow: clip;
+    border-radius: inherit;
   }
   .sh__film iframe {
-    width: 100%;
-    height: 100%;
+    /* (a pixel further than its box on each side, which mostly ends between two) */
+    --w: calc(max(100cqw, 100cqh * 16 / 9) + 2px);
+    position: absolute;
+    top: calc((100cqh - var(--w) * 9 / 16) / 2);
+    left: calc((100cqw - var(--w)) / 2);
+    width: var(--w);
+    /* (it is wider than its box where it fills it: the general rule for frames would make it narrower) */
+    max-width: none;
+    height: calc(var(--w) * 9 / 16);
     border: 0;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .sh__film:global(.is-watched) iframe {
+    --w: min(100cqw, 100cqh * 16 / 9);
+    border-radius: inherit;
+  }
+  .sh__film:global(.is-on) iframe {
+    opacity: 1;
+    transition-duration: 0.6s;
+  }
+  .sh__film:global(.is-on) {
+    /* (its still ends between two pixels: without this a hairline of it was left all around) */
+    box-shadow: 0 0 0 1px var(--bg);
+    transition-duration: 0.6s;
+    transition-property: background-color, box-shadow;
+  }
+  .sh__film:global(.is-on.is-watched) {
+    background: var(--bg);
   }
   /* over the film while it plays by itself: a click brings its controls (and goes away) */
   .sh__watch {
@@ -357,6 +402,14 @@ const strips = 1 + pictures.length + (embed ? 1 : 0) + 1;
     gap: 1rem;
     padding: clamp(1.1rem, 2.4vw, 2.2rem);
   }
+  /* (dark and grey, as on the shelf, so that its name can be read on it) */
+  .sh__strip--next {
+    height: min(60svh, 36rem);
+    aspect-ratio: auto;
+  }
+  .sh__strip--next :global(img) {
+    filter: grayscale(1) brightness(0.45);
+  }
   .sh__next .sh__title {
     font-size: clamp(2.6rem, min(90cqi / (max(var(--long), 5) * 0.53), 20svh), 12rem);
   }
@@ -365,76 +418,78 @@ const strips = 1 + pictures.length + (embed ? 1 : 0) + 1;
     display: none;
   }
 
-  /* ---------- the shelf ---------- */
-  @media (prefers-reduced-motion: no-preference) {
-    :global(html.js) .sh:not(:global(.is-plain)) .sh__stage {
-      position: sticky;
-      top: 0;
-      height: 100svh;
-    }
-    :global(html.js) .sh:not(:global(.is-plain)) .sh__box {
-      position: absolute;
-      inset: var(--header-h) var(--gutter) clamp(1rem, 2.2vw, 2rem);
-      display: block;
-      padding: 0;
-      overflow: clip;
-      overflow-clip-margin: 40px;
-    }
-    :global(html.js) .sh:not(:global(.is-plain)) .sh__canvas {
-      position: absolute;
-      inset: 0;
-      display: block;
-      width: 100%;
-      height: 100%;
-    }
-    :global(html.js) .sh:not(:global(.is-plain)) .sh__strip {
-      position: absolute;
-      inset: 0 auto auto 0;
-      width: 100%;
-      height: 100%;
-      border-radius: 0;
-      background: none;
-      will-change: transform;
-    }
-    :global(html.js) .sh:not(:global(.is-plain)) .sh__strip :global(img) {
-      display: none;
-    }
-    :global(html.js) .sh:not(:global(.is-plain)) .sh__film {
-      position: absolute;
-      top: 0;
-      left: 0;
-      overflow: clip;
-      border-radius: var(--radius);
-    }
-    :global(html.js) .sh:not(:global(.is-plain)) :is(.sh__film, .sh__next) {
-      visibility: hidden;
-      opacity: 0;
-    }
-    /* a name up the side of a strip that is shut */
-    :global(html.js) .sh:not(:global(.is-plain)) .sh__spine {
-      position: absolute;
-      bottom: 1.1rem;
-      left: 0;
-      display: block;
-      width: var(--thin, 4rem);
-      font-size: clamp(1.25rem, 0.9rem + 0.8vw, 1.9rem);
-      font-weight: 850;
-      line-height: var(--thin, 4rem);
-      letter-spacing: 0.005em;
-      white-space: nowrap;
-      writing-mode: vertical-rl;
-      rotate: 180deg;
-    }
-    :global(html.js) .sh:not(:global(.is-plain)) .sh__track {
-      height: calc(100svh + (var(--strips) - 1) * 78svh);
-    }
+  /* ---------- the shelf (with effects off, and where it cannot be drawn: a plain page) ---------- */
+  :global(html.has-effects) .sh:not(:global(.is-plain)) .sh__stage {
+    position: sticky;
+    top: 0;
+    height: 100svh;
   }
-  @media (prefers-reduced-motion: no-preference) and (min-width: 760.02px) and (min-aspect-ratio: 4/5) {
-    /* side by side: the text is the first of them */
-    :global(html.js) .sh:not(:global(.is-plain)) {
+  :global(html.has-effects) .sh:not(:global(.is-plain)) .sh__box {
+    position: absolute;
+    inset: var(--header-h) var(--gutter) clamp(1rem, 2.2vw, 2rem);
+    display: block;
+    padding: 0;
+    overflow: clip;
+    overflow-clip-margin: 40px;
+  }
+  :global(html.has-effects) .sh:not(:global(.is-plain)) .sh__canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  :global(html.has-effects) .sh:not(:global(.is-plain)) .sh__strip {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+    background: none;
+    will-change: transform;
+  }
+  :global(html.has-effects) .sh:not(:global(.is-plain)) .sh__strip :global(img) {
+    display: none;
+  }
+  /* (as large as its block: shelf.ts. Its strip does not cut it off: it did so at a whole pixel, short of
+     the canvas, and one of its still was left) */
+  :global(html.has-effects) .sh:not(:global(.is-plain)) .sh__film {
+    inset: 0 auto auto 0;
+    border-radius: var(--round);
+  }
+  :global(html.has-effects) .sh:not(:global(.is-plain)) .sh__strip--film {
+    overflow: visible;
+  }
+  :global(html.has-effects) .sh:not(:global(.is-plain)) :is(.sh__film, .sh__next) {
+    visibility: hidden;
+    opacity: 0;
+  }
+  /* a name up the side of a strip that is shut */
+  :global(html.has-effects) .sh:not(:global(.is-plain)) .sh__spine {
+    position: absolute;
+    bottom: 1.1rem;
+    left: 0;
+    display: block;
+    width: var(--thin, 4rem);
+    font-size: clamp(1.25rem, 0.9rem + 0.8vw, 1.9rem);
+    font-weight: 850;
+    line-height: var(--thin, 4rem);
+    letter-spacing: 0.005em;
+    white-space: nowrap;
+    writing-mode: vertical-rl;
+    rotate: 180deg;
+  }
+  :global(html.has-effects) .sh:not(:global(.is-plain)) .sh__track {
+    height: calc(100svh + (var(--strips) - 1) * 78svh);
+  }
+  @media (min-width: 760.02px) and (min-aspect-ratio: 4/5) {
+    /* side by side: the text is the first of them (on the plain page it stays where it is, the pictures
+       go by beside it) */
+    :global(html.js) .sh {
+      --text: clamp(400px, (100% - 2 * var(--gutter)) * 0.42, 660px); /* (as in shelf.ts) */
       display: grid;
     }
-    :global(html.js) .sh:not(:global(.is-plain)) .sh__head {
+    :global(html.js) .sh__head {
       position: sticky;
       top: 0;
       z-index: 1;
@@ -444,21 +499,27 @@ const strips = 1 + pictures.length + (embed ? 1 : 0) + 1;
       padding: 0;
       pointer-events: none;
     }
-    :global(html.js) .sh:not(:global(.is-plain)) .sh__track {
+    :global(html.js) .sh__track {
       grid-area: 1 / 1;
     }
-    :global(html.js) .sh:not(:global(.is-plain)) .sh__text {
+    :global(html.js) .sh__box {
+      padding: var(--header-h) var(--gutter) clamp(4rem, 8vw, 8rem) calc(var(--gutter) + var(--text));
+    }
+    .sh__strip:not(.sh__strip--next) {
+      flex-basis: var(--w);
+    }
+    :global(html.js) .sh__text {
       position: absolute;
       inset: var(--header-h) auto clamp(1rem, 2.2vw, 2rem) var(--gutter);
-      width: clamp(400px, (100% - 2 * var(--gutter)) * 0.42, 660px); /* (as in shelf.ts) */
+      width: var(--text);
       padding-right: clamp(1.5rem, 3.4vw, 3.5rem);
       pointer-events: auto;
     }
-    :global(html.js) .sh:not(:global(.is-plain)) .sh__nav {
+    :global(html.js) .sh__nav {
       margin-bottom: auto;
       padding-block: 0.4rem 1.5rem;
     }
-    :global(html.js) .sh:not(:global(.is-plain)) .sh__head > .sh__spine {
+    :global(html.has-effects) .sh:not(:global(.is-plain)) .sh__head > .sh__spine {
       bottom: calc(clamp(1rem, 2.2vw, 2rem) + 1.1rem);
       left: var(--gutter);
       opacity: 0;
@@ -476,39 +537,39 @@ const strips = 1 + pictures.length + (embed ? 1 : 0) + 1;
     }
     /* (--top: where the pictures may start, under the name once it has made itself smaller; --high: where
        they need less than the room below it, they stand in the middle of it. Both from shelf.ts) */
-    :global(html.js) .sh:not(:global(.is-plain)) {
+    :global(html.has-effects) .sh:not(:global(.is-plain)) {
       --room: calc(100svh - var(--top, var(--header-h)));
     }
     /* The text stays where it is while the pictures come up under it: its name and what it is about stay
        at the top, what is said below them is pressed together between them and the pictures (shelf.ts
        moves them). It leaves with the pictures at the end: --leave makes its box reach as far down as
        theirs, which is what decides when a sticky box goes along (and the track is pulled up as far) */
-    :global(html.js) .sh:not(:global(.is-plain)) .sh__head {
+    :global(html.has-effects) .sh:not(:global(.is-plain)) .sh__head {
       position: sticky;
       top: 0;
       margin-bottom: var(--leave, 0px);
     }
-    :global(html.js) .sh:not(:global(.is-plain)) :is(.sh__title, .sh__lead, .sh__facts > div),
-    :global(html.js) .sh:not(:global(.is-plain)) .sh__story > :global(*) {
+    :global(html.has-effects) .sh:not(:global(.is-plain)) :is(.sh__title, .sh__lead, .sh__facts > div),
+    :global(html.has-effects) .sh:not(:global(.is-plain)) .sh__story > :global(*) {
       transform-origin: 0 0; /* (the story's paragraphs come from markdown, without this page's mark) */
     }
-    :global(html.js) .sh:not(:global(.is-plain)) .sh__stage {
+    :global(html.has-effects) .sh:not(:global(.is-plain)) .sh__stage {
       top: calc(var(--top, var(--header-h)) + (var(--room) - var(--high, var(--room))) / 2);
       height: var(--high, var(--room));
     }
-    :global(html.js) .sh:not(:global(.is-plain)) .sh__box {
+    :global(html.has-effects) .sh:not(:global(.is-plain)) .sh__box {
       top: 0;
     }
     /* (a picture stays open for more than a screen of scrolling, the first for less of it, and the next
        project hardly at all: the footer comes as it opens. PHONE in shelf.ts) */
-    :global(html.js) .sh:not(:global(.is-plain)) .sh__track {
+    :global(html.has-effects) .sh:not(:global(.is-plain)) .sh__track {
       height: calc(var(--high, var(--room)) + (var(--strips) - 2.25) * 115svh);
       margin-top: calc(-1 * var(--leave, 0px));
     }
-    :global(html.js) .sh:not(:global(.is-plain)) .sh__head > .sh__spine {
+    :global(html.has-effects) .sh:not(:global(.is-plain)) .sh__head > .sh__spine {
       display: none;
     }
-    :global(html.js) .sh:not(:global(.is-plain)) .sh__strip .sh__spine {
+    :global(html.has-effects) .sh:not(:global(.is-plain)) .sh__strip .sh__spine {
       top: 0;
       bottom: auto;
       left: 1rem;
